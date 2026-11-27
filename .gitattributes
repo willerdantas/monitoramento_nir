@@ -1,0 +1,4 @@
+# Arquivos usados dentro do contêiner Linux sempre com fim de linha LF,
+# mesmo quando o repositório é clonado ou editado no Windows.
+* text=auto eol=lf
+*.png binary

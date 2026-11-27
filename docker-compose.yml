@@ -1,15 +1,31 @@
 services:
   nir:
-    build: .
+    build:
+      context: .
+      # Servidor atrás de proxy ou sem acesso direto ao PyPI: defina no .env
+      # (vazio = sem proxy, PyPI padrão).
+      args:
+        HTTP_PROXY: ${HTTP_PROXY:-}
+        HTTPS_PROXY: ${HTTPS_PROXY:-}
+        NO_PROXY: ${NO_PROXY:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     image: monitoramento-leitos-nir
-    container_name: nir-monitoramento-leitos
     restart: unless-stopped
-    env_file: .env
+    # As variáveis vêm do .env (lido pelo próprio compose). Sem .env, o compose
+    # para aqui com a mensagem do SECRET_KEY, em vez de subir quebrado.
     environment:
+      SECRET_KEY: ${SECRET_KEY:?crie o arquivo .env a partir do .env.example e defina SECRET_KEY}
+      NIR_CHAVE_CONFIG: ${NIR_CHAVE_CONFIG:-}
+      NIR_INTERVALO_CHAMADAS: ${NIR_INTERVALO_CHAMADAS:-5}
+      NIR_VOZ: ${NIR_VOZ:-pt-BR-FranciscaNeural}
+      NIR_VOZ_VELOCIDADE: ${NIR_VOZ_VELOCIDADE:--5%}
+      # proxy também para a voz neural (serviço da Microsoft)
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
       # fixos dentro do contêiner (a porta publicada no servidor é NIR_PORTA)
       PORT: "5005"
       NIR_DADOS_DIR: /dados
-      TZ: America/Fortaleza
     ports:
       - "${NIR_PORTA:-5005}:5005"
     volumes:
@@ -23,7 +39,6 @@ services:
   # NIR_DB_* do .env. A base hospitalar continua sendo a externa.
   db:
     image: postgres:16-alpine
-    container_name: nir-banco-sistema
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${NIR_DB_NOME:-nir}
@@ -37,6 +52,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
 
 volumes:
   nir_dados:

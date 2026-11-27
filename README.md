@@ -64,15 +64,22 @@ dois arquivos juntos no backup.
 
 ## Instalação com Docker Compose (recomendado)
 
-Requisitos: Docker com o plugin Compose, acesso de rede à base hospitalar e
-(para a voz neural) acesso à internet.
+Requisitos: Docker com o plugin Compose (`docker compose version`), acesso de
+rede à base hospitalar e, no build, acesso ao PyPI (direto, por proxy ou por um
+espelho). A voz neural precisa de internet no servidor; sem ela o painel usa a
+voz do navegador.
 
 1. Crie o `.env` a partir do modelo e preencha `SECRET_KEY` e `NIR_DB_SENHA`:
 
    ```bash
    cp .env.example .env
-   python -c "import secrets; print(secrets.token_hex(32))"   # valor para SECRET_KEY
+   python3 -c "import secrets; print(secrets.token_hex(32))"   # valor para SECRET_KEY
    ```
+
+   O `.env` não vem no git: sem ele o compose para com
+   `required variable SECRET_KEY is missing a value`. Se o servidor usa proxy ou
+   um espelho do PyPI, preencha também `HTTP_PROXY`, `HTTPS_PROXY` e
+   `PIP_INDEX_URL` no `.env`.
 
 2. Suba os serviços:
 
@@ -118,12 +125,24 @@ refazer o primeiro acesso:
 ```bash
 docker compose cp config_nir.enc nir:/dados/config_nir.enc
 docker compose cp .chave_config nir:/dados/.chave_config
+docker compose exec -u root nir chown nir:nir /dados/config_nir.enc /dados/.chave_config
 docker compose restart nir
 ```
 
 Depois, ajuste o **Banco do sistema** na Configuração: dentro do contêiner,
 `localhost` é o próprio contêiner, então use `db` (o serviço do compose) ou o
 endereço real do servidor de banco.
+
+### Problemas comuns ao subir
+
+| Mensagem | Causa e solução |
+|---|---|
+| `required variable SECRET_KEY` (ou `NIR_DB_SENHA`) `is missing a value` | Falta o `.env` na pasta do projeto: `cp .env.example .env` e preencha. |
+| `pip install` com `Connection timed out`, `ProxyError` ou `CERTIFICATE_VERIFY_FAILED` | O servidor não alcança o pypi.org: defina `HTTPS_PROXY` (e `HTTP_PROXY`) ou `PIP_INDEX_URL` com o espelho interno no `.env` e rode `docker compose build --no-cache`. |
+| `Bind for 0.0.0.0:5005 failed: port is already allocated` | Outro serviço usa a porta: troque `NIR_PORTA` no `.env`. |
+| `docker: 'compose' is not a docker command` | Compose antigo: instale o plugin (`docker-compose-plugin`) ou use `docker-compose` com hífen. |
+| Contêiner `nir` reiniciando sem parar | Veja `docker compose logs nir`. Se for `PermissionError` em `/dados`, o volume foi criado com outro dono: `docker compose exec -u root nir chown -R nir:nir /dados`. |
+| `nir` não sobe e o `db` fica `unhealthy` | Veja `docker compose logs db`. Se `NIR_DB_SENHA` mudou depois do primeiro `up`, o PostgreSQL mantém a senha antiga do volume `nir_db`. |
 
 ## Execução local (sem Docker)
 

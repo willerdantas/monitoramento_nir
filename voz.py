@@ -20,6 +20,8 @@ import edge_tts
 # pt-BR-ThalitaMultilingualNeural.
 VOZ = os.getenv("NIR_VOZ", "pt-BR-FranciscaNeural")
 VELOCIDADE = os.getenv("NIR_VOZ_VELOCIDADE", "-5%")
+# Servidor atrás de proxy: o edge-tts não lê HTTPS_PROXY sozinho.
+PROXY = os.getenv("HTTPS_PROXY") or os.getenv("HTTP_PROXY") or None
 TAMANHO_MAXIMO = 200
 TEMPO_LIMITE = 15  # segundos
 
@@ -32,7 +34,7 @@ def sintetizar(texto):
 
 async def _gerar(texto):
     audio = bytearray()
-    comunicacao = edge_tts.Communicate(texto, VOZ, rate=VELOCIDADE)
+    comunicacao = edge_tts.Communicate(texto, VOZ, rate=VELOCIDADE, proxy=PROXY)
     async for parte in comunicacao.stream():
         if parte["type"] == "audio":
             audio.extend(parte["data"])
