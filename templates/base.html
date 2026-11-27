@@ -1,0 +1,49 @@
+{%- from '_layout.html' import recursos, cabecalho, rodape -%}
+{%- set usuario = session.get('usuario') -%}
+{%- macro pode(pagina) -%}
+    {{- 'sim' if usuario and (usuario.perfil == 'Administrador' or pagina in usuario.paginas) -}}
+{%- endmacro -%}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titulo %}NIR{% endblock %} | Monitoramento de Leitos NIR</title>
+    {{ recursos() }}
+</head>
+<body class="area-restrita {% block classe_pagina %}{% endblock %}">
+    {% call cabecalho('Monitoramento de Leitos', 'Núcleo Interno de Regulação') %}
+        {% if usuario and usuario.definir_senha %}
+            {# primeiro acesso: só sai daqui definindo a senha (ou saindo) #}
+            <a href="{{ url_for('sair') }}" class="btn-header">Sair</a>
+        {% else %}
+        <a class="cabecalho-link" href="{{ url_for('painel_chamadas') }}">Painel de chamadas</a>
+        {% endif %}
+        {% if usuario and not usuario.definir_senha %}
+            {% if pode('dashboard') %}<a class="cabecalho-link" href="{{ url_for('dashboard') }}">Dashboard</a>{% endif %}
+            {% if pode('relatorios') %}<a class="cabecalho-link" href="{{ url_for('relatorios') }}">Relatórios</a>{% endif %}
+            {% if pode('usuarios') %}<a class="cabecalho-link" href="{{ url_for('usuarios') }}">Usuários</a>{% endif %}
+            {% if pode('perfis') %}<a class="cabecalho-link" href="{{ url_for('perfis') }}">Perfis</a>{% endif %}
+            {% if pode('configuracao') %}<a class="cabecalho-link" href="{{ url_for('configuracao') }}">Configuração</a>{% endif %}
+            <span class="usuario-logado">{{ usuario.nome }}</span>
+            <a href="{{ url_for('sair') }}" class="btn-header">Sair</a>
+        {% endif %}
+    {% endcall %}
+
+    <main class="main-content">
+        <div class="deco deco-1"></div>
+        <div class="deco deco-2"></div>
+        <h1 class="section-title">{% block cabecalho %}{% endblock %}</h1>
+
+        {% with mensagens = get_flashed_messages(with_categories=true) %}
+            {% for categoria, texto in mensagens %}
+            <div class="mensagem {{ 'ok' if categoria == 'ok' else 'erro' }}" role="status">{{ texto }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        {% block conteudo %}{% endblock %}
+    </main>
+    {{ rodape() }}
+    {% block scripts %}{% endblock %}
+</body>
+</html>

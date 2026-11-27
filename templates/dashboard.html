@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% from '_filtros.html' import filtros %}
+{% block classe_pagina %}pg-dashboard{% endblock %}
+{% block titulo %}Dashboard{% endblock %}
+{% block cabecalho %}Visão geral{% endblock %}
+{% block conteudo %}
+{{ filtros(inicio, fim, url_for('api_dashboard')) }}
+
+<div class="kpis">
+    <div class="kpi c11">
+        <div class="label">Relatórios de alta</div>
+        <div class="value" id="m1">—</div>
+        <div class="unit">no período</div>
+    </div>
+    <div class="kpi c4">
+        <div class="label">Altas efetivadas</div>
+        <div class="value" id="m2">—</div>
+        <div class="unit">no período</div>
+    </div>
+    <div class="kpi c2">
+        <div class="label">Média de altas por dia</div>
+        <div class="value" id="m3">—</div>
+        <div class="unit">no período</div>
+    </div>
+</div>
+
+<section class="painel grafico">
+    <h2>Relatórios de alta por dia</h2>
+    <p class="dica" id="aviso-relatorios" hidden></p>
+    <div class="grafico-area"><canvas id="grafico-relatorios"></canvas></div>
+</section>
+
+<section class="painel grafico">
+    <h2>Altas efetivadas por dia</h2>
+    <p class="dica" id="aviso-altas" hidden></p>
+    <div class="grafico-area"><canvas id="grafico-altas"></canvas></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/graficos.js') }}"></script>
+<script src="{{ url_for('static', filename='js/filtros.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block classe_pagina %}pg-definir-senha{% endblock %}
+{% block titulo %}Definir senha{% endblock %}
+{% block cabecalho %}Definir senha do administrador{% endblock %}
+{% block conteudo %}
+<form class="painel painel-estreito" method="post" action="{{ url_for('definir_senha') }}" autocomplete="off">
+    <h2>Primeiro acesso</h2>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <p class="dica">
+        Defina a senha do usuário <strong>admin</strong>. Depois disso o
+        acesso sem senha deixa de funcionar e você segue para a
+        configuração das conexões com o banco.
+    </p>
+
+    <label class="campo" for="senha">Nova senha</label>
+    <input type="password" id="senha" name="senha" autocomplete="new-password"
+           minlength="{{ tamanho_minimo }}" required autofocus>
+    <div class="dica">Mínimo de {{ tamanho_minimo }} caracteres.</div>
+
+    <label class="campo" for="confirmacao">Confirme a senha</label>
+    <input type="password" id="confirmacao" name="confirmacao" autocomplete="new-password"
+           minlength="{{ tamanho_minimo }}" required>
+
+    <div class="acoes">
+        <button type="submit" class="btn">Definir senha e continuar</button>
+    </div>
+</form>
+{% endblock %}

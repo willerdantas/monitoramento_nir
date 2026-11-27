@@ -1,0 +1,193 @@
+{% extends 'base.html' %}
+{% block classe_pagina %}pg-config-banco{% endblock %}
+{% block titulo %}Configuração do banco{% endblock %}
+{% block cabecalho %}Configuração do banco{% endblock %}
+
+{% macro campos_conexao(tipo, cfg, tem_senha) %}
+<div class="grid">
+    <div>
+        <label for="{{ tipo }}-host">Servidor</label>
+        <input id="{{ tipo }}-host" name="host" value="{{ cfg.host }}" placeholder="127.0.0.1" required>
+    </div>
+    <div>
+        <label for="{{ tipo }}-port">Porta</label>
+        <input id="{{ tipo }}-port" name="port" value="{{ cfg.port }}" inputmode="numeric" required>
+    </div>
+    <div>
+        <label for="{{ tipo }}-dbname">Banco</label>
+        <input id="{{ tipo }}-dbname" name="dbname" value="{{ cfg.dbname }}" required>
+    </div>
+    {% if 'schema' in cfg %}
+    <div>
+        <label for="{{ tipo }}-schema">Schema</label>
+        <input id="{{ tipo }}-schema" name="schema" value="{{ cfg.schema }}" required>
+    </div>
+    {% else %}
+    <div></div>
+    {% endif %}
+    <div>
+        <label for="{{ tipo }}-user">Usuário</label>
+        <input id="{{ tipo }}-user" name="user" value="{{ cfg.user }}" autocomplete="off" required>
+    </div>
+    <div>
+        <label for="{{ tipo }}-password">Senha</label>
+        <input id="{{ tipo }}-password" name="password" type="password" autocomplete="new-password"
+               placeholder="{{ '••••••••' if tem_senha else 'informe a senha' }}">
+        <div class="dica">{{ 'Em branco mantém a atual.' if tem_senha else 'Nenhuma senha salva.' }}</div>
+    </div>
+</div>
+<div class="acoes">
+    <button type="button" class="btn secundario" data-acao="testar">Testar conexão</button>
+    <button type="button" class="btn" data-acao="salvar">Salvar</button>
+</div>
+<div class="resultado" role="status" aria-live="polite"></div>
+{% endmacro %}
+
+{% block conteudo %}
+{% if erro_config %}<div class="mensagem erro" role="alert">{{ erro_config }}</div>{% endif %}
+
+<div class="bancos">
+    <form class="painel" data-tipo="hospital" autocomplete="off" onsubmit="return false">
+        <h2>Base hospitalar</h2>
+        <p class="dica descricao">
+            Onde estão as internações e altas (t_internacao, t_internacao_leito,
+            t_internacao_alta, t_destino). O NIR só lê esses dados.
+        </p>
+        {{ campos_conexao('hospital', bancos.hospital, tem_senha.hospital) }}
+    </form>
+
+    <form class="painel" data-tipo="sistema" autocomplete="off" onsubmit="return false">
+        <h2>Banco do sistema</h2>
+        <p class="dica descricao">
+            Onde o NIR guarda os próprios dados (usuários, perfis, auditoria),
+            no schema <code>{{ schema_sistema }}</code>. Se o schema não existir,
+            ele e as tabelas são criados ao salvar.
+        </p>
+        {{ campos_conexao('sistema', bancos.sistema, tem_senha.sistema) }}
+    </form>
+</div>
+
+<p class="dica rodape-config">
+    Os dados de acesso ficam salvos criptografados no servidor (config_nir.enc);
+    as senhas nunca são mostradas.
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const URLS = {
+    testar: "{{ url_for('configuracao_testar') }}",
+    salvar: "{{ url_for('configuracao_salvar') }}",
+};
+const SCHEMA_SISTEMA = "{{ schema_sistema }}";
+
+function escapar(valor) {
+    return String(valor ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[c]);
+}
+
+function mostrar(form, tipo, html) {
+    const caixa = form.querySelector(".resultado");
+    caixa.className = "resultado " + tipo;
+    caixa.innerHTML = html;
+}
+
+function descreverTeste(tipoBanco, r) {
+    if (!r.ok) {
+        let html = "<strong>Falha na conexão.</strong><br>" + escapar(r.erro);
+        if (r.sql_schema) {
+            html += "<br>Peça a um administrador do PostgreSQL para executar:<br><code>" +
+                escapar(r.sql_schema) + "</code>";
+        }
+        return ["erro", html];
+    }
+
+    let tipo = "ok";
+    let html = "<strong>Conexão bem-sucedida.</strong><br>" +
+        escapar(r.versao) + " — usuário <code>" + escapar(r.usuario) + "</code>";
+
+    if (tipoBanco === "hospital") {
+        const faltando = r.tabelas_faltando || [];
+        if (faltando.length) {
+            tipo = "aviso";
+            html += "<br><br><strong>Tabelas não encontradas no schema:</strong><ul>" +
+                faltando.map(t => "<li><code>" + escapar(t) + "</code></li>").join("") +
+                "</ul>O painel de chamadas e os indicadores vão mostrar erro.";
+        } else {
+            html += "<br>Todas as tabelas usadas pelo NIR foram encontradas.";
+        }
+    } else if (r.schema_criado) {
+        html += "<br>Schema <code>" + SCHEMA_SISTEMA + "</code> e tabelas criados.";
+    } else if (r.schema_existe && r.pode_criar) {
+        html += "<br>Schema <code>" + SCHEMA_SISTEMA + "</code> encontrado.";
+    } else if (r.schema_existe) {
+        tipo = "aviso";
+        html += "<br><br><strong>O usuário não pode criar tabelas no schema <code>" +
+            SCHEMA_SISTEMA + "</code>.</strong>";
+    } else if (r.pode_criar) {
+        html += "<br>O schema <code>" + SCHEMA_SISTEMA +
+            "</code> ainda não existe; ele e as tabelas serão criados ao salvar.";
+    } else {
+        tipo = "aviso";
+        html += "<br><br><strong>O schema <code>" + SCHEMA_SISTEMA +
+            "</code> não existe e este usuário não pode criá-lo.</strong> " +
+            "Peça a um administrador do PostgreSQL para executar:<br><code>" +
+            escapar(r.sql_schema) + "</code>";
+    }
+    return [tipo, html];
+}
+
+async function enviar(form, acao) {
+    const dados = { tipo: form.dataset.tipo };
+    for (const campo of form.querySelectorAll("input[name]")) {
+        dados[campo.name] = campo.value;
+    }
+
+    const resposta = await fetch(URLS[acao], {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": "{{ csrf_token() }}",
+        },
+        body: JSON.stringify(dados),
+    });
+    if (resposta.redirected || resposta.status === 401) {
+        window.location.href = "{{ url_for('login') }}";
+        throw new Error("Sessão expirada.");
+    }
+    if (!resposta.ok) {
+        throw new Error("Erro HTTP " + resposta.status);
+    }
+    return resposta.json();
+}
+
+for (const form of document.querySelectorAll("form[data-tipo]")) {
+    const botoes = form.querySelectorAll("button[data-acao]");
+
+    for (const botao of botoes) {
+        botao.addEventListener("click", async () => {
+            const acao = botao.dataset.acao;
+            botoes.forEach(b => b.disabled = true);
+            mostrar(form, "info", acao === "testar" ? "Testando conexão…" : "Salvando…");
+
+            try {
+                const r = await enviar(form, acao);
+                let [tipo, html] = descreverTeste(form.dataset.tipo, r);
+                if (acao === "salvar" && r.ok) {
+                    form.querySelector("input[name=password]").value = "";
+                    html = "<strong>Configuração salva.</strong><br>" + html;
+                } else if (acao === "salvar") {
+                    html += "<br><br>A configuração <strong>não</strong> foi salva.";
+                }
+                mostrar(form, tipo, html);
+            } catch (erro) {
+                mostrar(form, "erro", "<strong>Falha na requisição.</strong><br>" + escapar(erro.message));
+            } finally {
+                botoes.forEach(b => b.disabled = false);
+            }
+        });
+    }
+}
+</script>
+{% endblock %}

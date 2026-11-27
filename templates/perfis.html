@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block classe_pagina %}pg-perfis{% endblock %}
+{% block titulo %}Perfis de acesso{% endblock %}
+{% block cabecalho %}Perfis de acesso{% endblock %}
+{% block conteudo %}
+<div class="grade">
+    <form class="painel" method="post" action="#">
+        <h2>Criar perfil</h2>
+
+        <label class="campo" for="nome">Nome do perfil</label>
+        <input type="text" id="nome" name="nome" required>
+
+        <label class="campo" for="descricao">Descrição</label>
+        <input type="text" id="descricao" name="descricao">
+
+        <label class="campo">Páginas permitidas</label>
+        <label class="check"><input type="checkbox" name="paginas" value="dashboard"> Dashboard</label>
+        <label class="check"><input type="checkbox" name="paginas" value="relatorios"> Relatórios</label>
+        <label class="check"><input type="checkbox" name="paginas" value="usuarios"> Usuários</label>
+        <label class="check"><input type="checkbox" name="paginas" value="perfis"> Perfis</label>
+        <label class="check"><input type="checkbox" name="paginas" value="configuracao"> Configuração do banco</label>
+
+        <div class="acoes">
+            <button type="submit" class="btn">Salvar perfil</button>
+        </div>
+    </form>
+
+    <div class="painel">
+        <h2>Perfis cadastrados</h2>
+        <p class="dica">A listagem de perfis ainda não foi implementada.</p>
+    </div>
+</div>
+{% endblock %}

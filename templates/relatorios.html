@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% from '_filtros.html' import filtros %}
+{% block classe_pagina %}pg-relatorios{% endblock %}
+{% block titulo %}Relatórios{% endblock %}
+{% block cabecalho %}Relatórios{% endblock %}
+{% block conteudo %}
+{{ filtros(inicio, fim, url_for('api_relatorios')) }}
+
+<div class="kpis">
+    <div class="kpi c11">
+        <div class="label">Relatório de alta → alta efetivada</div>
+        <div class="value" id="t1">—</div>
+        <div class="unit" id="t1-detalhe">tempo médio em minutos</div>
+    </div>
+    <div class="kpi c4">
+        <div class="label">Alta efetivada → nova ocupação do leito</div>
+        <div class="value" id="t2">—</div>
+        <div class="unit" id="t2-detalhe">tempo médio em minutos</div>
+    </div>
+    <div class="kpi c1">
+        <div class="label">Relatório de alta → nova ocupação do leito</div>
+        <div class="value" id="t3">—</div>
+        <div class="unit" id="t3-detalhe">tempo médio em minutos</div>
+    </div>
+</div>
+
+<p class="mensagem erro aviso-relatorio" id="aviso-relatorio" hidden></p>
+
+{# Cabeçalhos (com os botões de ordenar) e linhas montados por relatorios.js #}
+<section class="painel lista-relatorio">
+    <header class="lista-relatorio-cabecalho">
+        <h2>Altas não efetivadas <small>situação atual (igual ao painel): relatório de alta registrado, paciente ainda no leito</small></h2>
+        <div class="acoes-lista">
+            <span class="dica" id="total-nao-efetivadas"></span>
+            <button type="button" class="btn secundario pequeno" onclick="window.print()">Imprimir / salvar PDF</button>
+        </div>
+    </header>
+    <div class="tabela-rolagem"><table id="tabela-nao-efetivadas"></table></div>
+</section>
+
+<section class="painel lista-relatorio">
+    <header class="lista-relatorio-cabecalho">
+        <h2>Altas efetivadas sem nova ocupação <small>situação atual (igual ao painel): leito ainda não ocupado de novo</small></h2>
+        <div class="acoes-lista"><span class="dica" id="total-sem-ocupacao"></span></div>
+    </header>
+    <div class="tabela-rolagem"><table id="tabela-sem-ocupacao"></table></div>
+</section>
+
+<section class="painel lista-relatorio">
+    <header class="lista-relatorio-cabecalho">
+        <h2>Altas efetivadas com nova ocupação <small>alta efetivada no período, leito já ocupado de novo</small></h2>
+        <div class="acoes-lista"><span class="dica" id="total-com-ocupacao"></span></div>
+    </header>
+    <div class="tabela-rolagem"><table id="tabela-com-ocupacao"></table></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/filtros.js') }}"></script>
+<script src="{{ url_for('static', filename='js/relatorios.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block classe_pagina %}pg-usuarios{% endblock %}
+{% block titulo %}Usuários{% endblock %}
+{% block cabecalho %}Usuários{% endblock %}
+{% block conteudo %}
+<div class="grade">
+    <form class="painel" method="post" action="#" autocomplete="off">
+        <h2>Cadastrar usuário</h2>
+
+        <label class="campo" for="nome">Nome completo</label>
+        <input type="text" id="nome" name="nome" required>
+
+        <label class="campo" for="login">Login</label>
+        <input type="text" id="login" name="login" autocomplete="off" required>
+
+        <label class="campo" for="senha">Senha inicial</label>
+        <input type="password" id="senha" name="senha" autocomplete="new-password" minlength="10" required>
+        <div class="dica">Mínimo de 10 caracteres.</div>
+
+        <label class="campo" for="perfil_id">Perfil de acesso</label>
+        <select id="perfil_id" name="perfil_id" required>
+            <option value="">Selecione um perfil</option>
+        </select>
+        <div class="dica"><a href="{{ url_for('perfis') }}">Gerenciar perfis de acesso</a></div>
+
+        <div class="acoes">
+            <button type="submit" class="btn">Cadastrar usuário</button>
+        </div>
+    </form>
+
+    <div class="painel">
+        <h2>Usuários cadastrados</h2>
+        <p class="dica">A listagem de usuários ainda não foi implementada.</p>
+    </div>
+</div>
+{% endblock %}

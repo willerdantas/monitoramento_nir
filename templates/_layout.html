@@ -1,0 +1,42 @@
+{#
+  Layout padrão (mesmo visual do projeto_painel; estilos em static/css/painel.css
+  e complementos do NIR em static/css/nir.css).
+
+  {% from '_layout.html' import recursos, cabecalho, rodape %}
+  <head> ... {{ recursos() }} </head>
+  <body class="pg-<pagina>">
+    {{ cabecalho('Título', 'Subtítulo', links=[('/rota', 'Texto')]) }}
+    ...
+    {{ rodape() }}
+
+  Ações extras no cabeçalho (botões, usuário logado) entram com {% call cabecalho(...) %}.
+#}
+
+{% macro recursos() %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/painel.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/nir.css') }}">
+{% endmacro %}
+
+{% macro cabecalho(titulo='', subtitulo='', links=()) %}
+<header class="cabecalho">
+    <a class="cabecalho-marca" href="{{ url_for('painel_chamadas') }}" title="Início">
+        <img class="cabecalho-logo" src="{{ url_for('static', filename='logo-hm-sesa.png') }}" alt="Hospital de Messejana e Secretaria da Saúde do Ceará">
+    </a>
+    {% if titulo %}
+    <div class="cabecalho-titulo">
+        <h1>{{ titulo }}</h1>
+        {% if subtitulo %}<span>{{ subtitulo }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <nav class="cabecalho-acoes">
+        {% for href, texto in links %}<a class="cabecalho-link" href="{{ href }}">{{ texto }}</a>{% endfor %}
+        {% if caller is defined %}{{ caller() }}{% endif %}
+    </nav>
+</header>
+{% endmacro %}
+
+{% macro rodape() %}
+<footer class="rodape">Monitoramento de Leitos NIR · Desenvolvido por NUTIC · 2026</footer>
+{% endmacro %}

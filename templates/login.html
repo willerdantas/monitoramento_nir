@@ -1,0 +1,45 @@
+{%- from '_layout.html' import recursos, cabecalho, rodape -%}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login | Monitoramento de Leitos NIR</title>
+    {{ recursos() }}
+</head>
+<body class="pg-login">
+    {{ cabecalho('Monitoramento de Leitos', 'Núcleo Interno de Regulação',
+                 links=[(url_for('painel_chamadas'), 'Painel de chamadas')]) }}
+
+    <main class="main-content">
+        <div class="deco deco-1"></div>
+        <div class="deco deco-2"></div>
+
+        <form class="login-card" method="post" action="{{ url_for('login') }}">
+            <h1>Login</h1>
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            {% for mensagem in get_flashed_messages() %}
+            <div class="erro" role="alert">{{ mensagem }}</div>
+            {% endfor %}
+            {% if primeiro_acesso %}
+            <div class="primeiro-acesso" role="note">
+                <strong>Primeiro acesso:</strong> entre com o usuário
+                <code>admin</code> e a senha em branco. Em seguida você
+                vai definir a senha.
+            </div>
+            {% endif %}
+            <label for="login">Usuário</label>
+            <input type="text" id="login" name="login" autocomplete="username"
+                   {% if primeiro_acesso %}value="admin"{% endif %} required autofocus>
+            <label for="senha">Senha</label>
+            <input type="password" id="senha" name="senha" autocomplete="current-password"
+                   {% if not primeiro_acesso %}required{% endif %}>
+            <div class="acoes">
+                <a href="{{ url_for('painel_chamadas') }}" class="voltar">Painel de chamadas →</a>
+                <button type="submit">Entrar</button>
+            </div>
+        </form>
+    </main>
+    {{ rodape() }}
+</body>
+</html>

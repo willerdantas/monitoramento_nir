@@ -1,0 +1,36 @@
+{#
+  Filtros por clínica, leito e período (Dashboard e Relatórios).
+  {% from '_filtros.html' import filtros %}
+  {{ filtros(inicio, fim, url_for('api_...')) }}
+  Comportamento em static/js/filtros.js.
+#}
+{% macro filtros(inicio, fim, url_dados) %}
+<form class="filters" id="filtros" autocomplete="off"
+      data-url-filtros="{{ url_for('api_filtros') }}"
+      data-url-dados="{{ url_dados }}">
+    <div class="filter-group">
+        <label for="filtro-clinica">Clínica</label>
+        <select id="filtro-clinica" name="clinica">
+            <option value="">Todas as clínicas</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label for="filtro-leito">Leito</label>
+        <select id="filtro-leito" name="leito" disabled>
+            <option value="">Escolha a clínica</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label for="filtro-inicio">De</label>
+        <input type="date" id="filtro-inicio" name="inicio" value="{{ inicio }}" required>
+    </div>
+    <div class="filter-group">
+        <label for="filtro-fim">Até</label>
+        <input type="date" id="filtro-fim" name="fim" value="{{ fim }}" required>
+    </div>
+    <div class="filter-actions">
+        <button type="submit" class="btn-apply">Filtrar</button>
+        <button type="reset" class="btn-reset">Limpar</button>
+    </div>
+</form>
+{% endmacro %}

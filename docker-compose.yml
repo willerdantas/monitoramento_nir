@@ -1,0 +1,43 @@
+services:
+  nir:
+    build: .
+    image: monitoramento-leitos-nir
+    container_name: nir-monitoramento-leitos
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # fixos dentro do contêiner (a porta publicada no servidor é NIR_PORTA)
+      PORT: "5005"
+      NIR_DADOS_DIR: /dados
+      TZ: America/Fortaleza
+    ports:
+      - "${NIR_PORTA:-5005}:5005"
+    volumes:
+      - nir_dados:/dados
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Banco do sistema (schema painel_nir: usuários, perfis, auditoria).
+  # Na tela de configuração do NIR, use servidor "db", porta 5432 e os dados
+  # NIR_DB_* do .env. A base hospitalar continua sendo a externa.
+  db:
+    image: postgres:16-alpine
+    container_name: nir-banco-sistema
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${NIR_DB_NOME:-nir}
+      POSTGRES_USER: ${NIR_DB_USUARIO:-nir}
+      POSTGRES_PASSWORD: ${NIR_DB_SENHA:?defina NIR_DB_SENHA no arquivo .env}
+      TZ: America/Fortaleza
+    volumes:
+      - nir_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  nir_dados:
+  nir_db:

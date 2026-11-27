@@ -1,0 +1,27 @@
+# credenciais e configuração local (no Docker ficam no volume /dados e no .env)
+.env
+config_nir.enc
+config_nir.enc.tmp
+.chave_config
+
+# ambiente e caches
+.venv*/
+venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.vscode/
+.idea/
+
+# testes (não vão para a imagem)
+tests/
+pytest.ini
+requirements-dev.txt
+
+# git e docker
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml

@@ -1,0 +1,124 @@
+/* ==========================================================================
+   nir.css — complementos do Monitoramento de Leitos NIR sobre painel.css
+   (painel.css é a cópia do estilo do projeto_painel; o que for só do NIR fica aqui)
+   1. Área restrita   2. Painel de chamadas   3. Responsivo
+   ========================================================================== */
+
+/* 1. Área restrita ---------------------------------------------------------- */
+.area-restrita input[type=number] { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 15px; color: var(--dark); background: var(--bg); }
+.area-restrita .main-content .section-title { text-align: left; margin-bottom: 24px; }
+.painel-estreito { max-width: 480px; }
+.boas-vindas { position: relative; margin-bottom: 20px; color: #fff; font-size: 1rem; }
+/* dashboard e relatórios: filtros (_filtros.html), cards, gráficos e lista */
+.pg-dashboard .filters, .pg-dashboard .kpis,
+.pg-relatorios .filters, .pg-relatorios .kpis { position: relative; }
+.filters select:disabled { opacity: .6; cursor: not-allowed; }
+.pg-dashboard .grafico { margin-bottom: 20px; }
+.pg-dashboard .grafico .dica { margin: -8px 0 10px; color: var(--orange); }
+.grafico-area { position: relative; height: 340px; }
+body.carregando .kpis, body.carregando .grafico,
+body.carregando .lista-relatorio { opacity: .55; transition: opacity .2s; }
+
+.lista-relatorio-cabecalho { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.lista-relatorio { margin-bottom: 20px; }
+.lista-relatorio-cabecalho h2 { margin: 0; }
+.lista-relatorio-cabecalho h2 small { display: block; margin-top: 2px; font-family: var(--fonte); font-size: 12px; font-weight: 400; color: var(--muted); }
+.acoes-lista { display: flex; align-items: center; gap: 12px; }
+.aviso-relatorio { margin-bottom: 12px; color: var(--orange); }
+.tabela-rolagem { max-height: 560px; overflow: auto; }
+.tabela-rolagem thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+.tabela-rolagem td { white-space: nowrap; }
+
+/* botões de ordenar no cabeçalho das tabelas (static/js/relatorios.js) */
+.ordenar { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.ordenar:hover, .ordenar:focus-visible { color: var(--primaria); }
+.ordenar .seta { font-size: 11px; opacity: .45; }
+.ordenar.ativa { color: var(--primaria); font-weight: 700; }
+.ordenar.ativa .seta { opacity: 1; }
+
+@media print {
+    .cabecalho-acoes, .filters, .acoes-lista .btn, .deco, .rodape { display: none !important; }
+    .main-content { background: #fff; padding: 0; }
+    .area-restrita .main-content .section-title { color: var(--dark); }
+    .tabela-rolagem { max-height: none; overflow: visible; }
+    .ordenar .seta { display: none; }
+}
+.area-restrita td.numero, .area-restrita th.numero { text-align: right; font-weight: 700; }
+.pg-login .primeiro-acesso { margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--teal); border-radius: 8px; background: var(--ok-fundo); color: var(--green); font-size: 14px; line-height: 1.45; }
+
+/* configuração: base hospitalar e banco do sistema lado a lado */
+.pg-config-banco .bancos { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.pg-config-banco .bancos .painel { max-width: none; }
+.pg-config-banco .grid { grid-template-columns: 2fr 1fr; }
+.pg-config-banco .descricao { margin: -6px 0 18px; }
+.pg-config-banco .rodape-config { position: relative; margin-top: 18px; color: #fff; }
+@media (max-width: 1000px) {
+    .pg-config-banco .bancos { grid-template-columns: 1fr; }
+}
+
+/* 2. Painel de chamadas (templates/painel.html, static/js/painel.js) --------- */
+.relogio { font-family: var(--fonte-titulo); font-size: .85rem; font-weight: 700; color: var(--dark); white-space: nowrap; }
+/* destaque com metade da largura; as duas listagens dividem a outra metade */
+.pg-chamadas .main-content { padding: 28px 32px 24px; }
+.chamadas-colunas { position: relative; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 24px; }
+
+/* tela da esquerda: uma alta por vez, trocando a cada 8 s (TEMPO_DESTAQUE em painel.js) */
+.tela-alta { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.tela-alta header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px; border-bottom: 2px solid var(--primaria); }
+.tela-alta header h2 { margin: 0; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; }
+.tela-alta header small { font-size: 12px; color: var(--muted); }
+.tela-posicao { font-family: var(--fonte-titulo); font-size: .85rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.tela-corpo { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 40px 48px; animation: surgir .5s ease; }
+.tela-corpo .etiqueta { align-self: flex-start; padding: 8px 22px; font-size: clamp(1rem, 1.3vw, 1.4rem); letter-spacing: .06em; text-transform: uppercase; background: var(--orange); color: #fff; }
+.tela-corpo .etiqueta.efetivada { background: var(--green); }
+.tela-paciente { font-family: var(--fonte-titulo); font-size: clamp(2.6rem, 5vw, 6rem); font-weight: 800; line-height: 1.05; color: var(--dark); overflow-wrap: anywhere; }
+.tela-dados { display: flex; flex-wrap: wrap; gap: 18px 56px; }
+.tela-dados dt { font-size: clamp(.8rem, .9vw, 1rem); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.tela-dados dd { font-family: var(--fonte-titulo); font-size: clamp(1.6rem, 2.4vw, 2.8rem); font-weight: 700; color: var(--primaria); }
+.tela-progresso { height: 6px; background: var(--linha); }
+.tela-progresso span { display: block; height: 100%; width: 0; background: var(--primaria); animation: progresso-destaque 8s linear forwards; }
+.tela-progresso.parada span { animation: none; width: 0; }   /* nada na fila */
+
+/* listagens */
+/* cada lista na cor do seu status: cabeçalho preenchido e borda da mesma cor */
+.lista-chamadas { --cor-status: var(--primaria); padding: 0; overflow: hidden; border: 3px solid var(--cor-status); }
+.lista-chamadas.relatorio { --cor-status: var(--orange); }
+.lista-chamadas.efetivada { --cor-status: var(--green); }
+.lista-chamadas header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px; background: var(--cor-status); color: #fff; }
+.lista-chamadas header h2 { margin: 0; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; color: #fff; }
+.lista-chamadas header small { font-size: 12px; color: rgba(255, 255, 255, .9); }
+.contador { min-width: 64px; padding: 6px 14px; border-radius: var(--raio); background: #fff; color: var(--cor-status); font-family: var(--fonte-titulo); font-size: 1.8rem; font-weight: 800; text-align: center; }
+/* altura da janela menos cabeçalho, rodapé, título dos quadros e status (~320px) */
+.viewport { height: max(420px, calc(100vh - 320px)); overflow: hidden; }
+/* Rolagem das listas: é a única forma de ver todos os leitos na TV, então
+   não pausa com o mouse em cima nem obedece a "animações reduzidas" do sistema
+   (muitos PCs de painel vêm com isso ligado). Ligada por painel.js só quando a
+   lista não cabe no quadro. */
+.track { display: flex; flex-direction: column; animation: rolar-lista 25s linear infinite; }
+/* linha da lista: número, leito e clínica (o status é o da própria lista) */
+.paciente { display: flex; align-items: center; gap: 8px 20px; min-height: 120px; padding: 18px 22px; border-bottom: 1px solid var(--linha); transition: background .4s; }
+.paciente b { font-family: var(--fonte-titulo); font-size: 2.2rem; color: var(--cor-status, var(--primaria)); }
+.paciente div { flex: 1 1 9em; min-width: 0; }
+.paciente strong { display: block; font-size: 2rem; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paciente small { display: block; font-size: 24px; line-height: 1.3; color: var(--muted); }
+/* o paciente que está na tela da esquerda fica destacado nas listagens */
+.paciente.em-destaque { background: var(--claro); box-shadow: inset 4px 0 0 var(--primaria); }
+.vazio { padding: 40px 16px; text-align: center; color: var(--muted); }
+.status-painel { position: relative; margin-top: 18px; color: #fff; font-size: .85rem; text-align: center; }
+@keyframes rolar-lista { to { transform: translateY(-50%); } }
+@keyframes surgir { from { opacity: 0; transform: translateY(8px); } }
+@keyframes progresso-destaque { to { width: 100%; } }
+
+/* 3. Responsivo ------------------------------------------------------------- */
+@media (max-width: 1200px) {
+    .chamadas-colunas { grid-template-columns: 1fr 1fr; }
+    .tela-alta { grid-column: 1 / -1; min-height: 320px; }
+}
+@media (max-width: 900px) {
+    .chamadas-colunas { grid-template-columns: 1fr; }
+    .viewport { height: 360px; }
+}
+/* só a animação decorativa de entrada do destaque respeita "animações reduzidas" */
+@media (prefers-reduced-motion: reduce) {
+    .tela-corpo { animation: none; }
+}

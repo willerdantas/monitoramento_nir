@@ -1,0 +1,17 @@
+# credenciais e configuração local
+.env
+config_nir.enc
+config_nir.enc.tmp
+.chave_config
+
+# Python
+__pycache__/
+*.pyc
+.venv*/
+venv/
+.ruff_cache/
+.pytest_cache/
+
+# editores
+.vscode/
+.idea/

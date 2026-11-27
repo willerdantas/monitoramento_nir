@@ -1,0 +1,72 @@
+{%- from '_layout.html' import recursos, cabecalho, rodape -%}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Painel de Chamadas | NIR</title>
+    {{ recursos() }}
+</head>
+<body class="pg-chamadas">
+    {# Painel público: não exiba dados identificáveis sem autorização. #}
+    {% call cabecalho('Painel de chamadas', 'Monitoramento de altas hospitalares') %}
+        <span class="relogio" id="clock"></span>
+        <button type="button" class="btn-header secundario" id="voice">Ativar voz</button>
+        <button type="button" class="btn-header secundario" id="full">Tela cheia</button>
+        <a class="btn-header" href="{{ url_for('login') }}">
+            {{ 'Área restrita' if session.get('usuario') else 'Entrar' }}
+        </a>
+    {% endcall %}
+
+    <main class="main-content" id="board">
+        <div class="deco deco-1"></div>
+        <div class="deco deco-2"></div>
+
+        <div class="chamadas-colunas">
+            <section class="painel tela-alta" aria-live="polite">
+                <header>
+                    <div>
+                        <h2>Alta em destaque</h2>
+                        <small>Chamadas mais recentes</small>
+                    </div>
+                    <span class="tela-posicao" id="tela-posicao"></span>
+                </header>
+                <div class="tela-corpo" id="tela-corpo">
+                    <p class="vazio">Carregando altas...</p>
+                </div>
+                <div class="tela-progresso"><span id="tela-barra"></span></div>
+            </section>
+
+            <section class="painel lista-chamadas relatorio">
+                <header>
+                    <div>
+                        <h2>Relatórios de alta</h2>
+                        <small>Internações com relatório registrado</small>
+                    </div>
+                    <strong class="contador" id="n1">0</strong>
+                </header>
+                <div class="viewport">
+                    <div class="track" id="list1"></div>
+                </div>
+            </section>
+
+            <section class="painel lista-chamadas efetivada">
+                <header>
+                    <div>
+                        <h2>Altas efetivadas</h2>
+                        <small>Leitos liberados, ainda não reocupados</small>
+                    </div>
+                    <strong class="contador" id="n2">0</strong>
+                </header>
+                <div class="viewport">
+                    <div class="track" id="list2"></div>
+                </div>
+            </section>
+        </div>
+
+        <p id="status" class="status-painel">Carregando dados...</p>
+    </main>
+    {{ rodape() }}
+    <script src="{{ url_for('static', filename='js/painel.js') }}"></script>
+</body>
+</html>
