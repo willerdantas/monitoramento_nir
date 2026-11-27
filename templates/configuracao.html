@@ -3,7 +3,7 @@
 {% block titulo %}Configuração do banco{% endblock %}
 {% block cabecalho %}Configuração do banco{% endblock %}
 
-{% macro campos_conexao(tipo, cfg, tem_senha) %}
+{% macro campos_conexao(tipo, cfg, tem_senha, senha_automatica=False) %}
 <div class="grid">
     <div>
         <label for="{{ tipo }}-host">Servidor</label>
@@ -33,7 +33,11 @@
         <label for="{{ tipo }}-password">Senha</label>
         <input id="{{ tipo }}-password" name="password" type="password" autocomplete="new-password"
                placeholder="{{ '••••••••' if tem_senha else 'informe a senha' }}">
-        <div class="dica">{{ 'Em branco mantém a atual.' if tem_senha else 'Nenhuma senha salva.' }}</div>
+        <div class="dica">
+            {%- if senha_automatica %}Senha gerada na instalação (Docker): deixe em branco para usá-la.
+            {%- elif tem_senha %}Em branco mantém a atual.
+            {%- else %}Nenhuma senha salva.{% endif -%}
+        </div>
     </div>
 </div>
 <div class="acoes">
@@ -60,10 +64,12 @@
         <h2>Banco do sistema</h2>
         <p class="dica descricao">
             Onde o NIR guarda os próprios dados (usuários, perfis, auditoria),
-            no schema <code>{{ schema_sistema }}</code>. Se o schema não existir,
-            ele e as tabelas são criados ao salvar.
+            no schema <code>{{ schema_sistema }}</code>. O que não existir (o
+            banco, o schema e as tabelas) é criado ao salvar.
+            {% if senha_automatica.sistema %}Os campos já vêm com o PostgreSQL
+            instalado junto pelo Docker: basta testar e salvar.{% endif %}
         </p>
-        {{ campos_conexao('sistema', bancos.sistema, tem_senha.sistema) }}
+        {{ campos_conexao('sistema', bancos.sistema, tem_senha.sistema, senha_automatica.sistema) }}
     </form>
 </div>
 
@@ -96,9 +102,10 @@ function mostrar(form, tipo, html) {
 function descreverTeste(tipoBanco, r) {
     if (!r.ok) {
         let html = "<strong>Falha na conexão.</strong><br>" + escapar(r.erro);
-        if (r.sql_schema) {
+        const sqlSugerido = r.sql_banco || r.sql_schema;
+        if (sqlSugerido) {
             html += "<br>Peça a um administrador do PostgreSQL para executar:<br><code>" +
-                escapar(r.sql_schema) + "</code>";
+                escapar(sqlSugerido) + "</code>";
         }
         return ["erro", html];
     }
@@ -117,6 +124,11 @@ function descreverTeste(tipoBanco, r) {
         } else {
             html += "<br>Todas as tabelas usadas pelo NIR foram encontradas.";
         }
+    } else if (r.banco_criado) {
+        html += "<br>Banco, schema <code>" + SCHEMA_SISTEMA + "</code> e tabelas criados.";
+    } else if (r.banco_existe === false) {
+        html += "<br>O banco ainda não existe; ele, o schema <code>" + SCHEMA_SISTEMA +
+            "</code> e as tabelas serão criados ao salvar.";
     } else if (r.schema_criado) {
         html += "<br>Schema <code>" + SCHEMA_SISTEMA + "</code> e tabelas criados.";
     } else if (r.schema_existe && r.pode_criar) {

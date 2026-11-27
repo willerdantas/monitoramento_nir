@@ -3,6 +3,7 @@
 config_nir.enc
 config_nir.enc.tmp
 .chave_config
+.chave_sessao
 
 # ambiente e caches
 .venv*/

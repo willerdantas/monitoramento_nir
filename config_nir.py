@@ -19,20 +19,28 @@ gerado no primeiro salvamento. Sem a chave, o config_nir.enc não pode ser lido.
 
 Os dois arquivos ficam na pasta NIR_DADOS_DIR (padrão: a pasta do código). No
 Docker ela é um volume, para a configuração sobreviver à recriação do contêiner.
+
+Subida sem .env (Docker): a chave das sessões é gerada em .chave_sessao, e a
+senha do PostgreSQL do compose em NIR_SISTEMA_SENHA_ARQUIVO (volume que o
+serviço db também lê). A conexão do sistema já aparece preenchida na tela de
+Configuração, mas só vale depois de salva pelo admin.
 """
 
 import json
 import os
 import re
+import secrets
 
 import psycopg
 from cryptography.fernet import Fernet, InvalidToken
+from psycopg import sql
 from psycopg.rows import dict_row
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DADOS_DIR = os.getenv("NIR_DADOS_DIR") or BASE_DIR
 ARQUIVO_CONFIG = os.path.join(DADOS_DIR, "config_nir.enc")
 ARQUIVO_CHAVE = os.path.join(DADOS_DIR, ".chave_config")
+ARQUIVO_CHAVE_SESSAO = os.path.join(DADOS_DIR, ".chave_sessao")
 VARIAVEL_CHAVE = "NIR_CHAVE_CONFIG"
 
 SCHEMA_SISTEMA = "painel_nir"
@@ -43,6 +51,18 @@ CAMPOS = {
 }
 PADROES = {"host": "", "port": "5432", "dbname": "", "user": "",
            "password": "", "schema": "public"}
+
+# Banco do sistema sugerido na tela de Configuração (no Docker: o serviço db
+# do compose). Variável vazia ou ausente = campo em branco.
+VARIAVEIS_SISTEMA = {
+    "host": "NIR_SISTEMA_HOST",
+    "port": "NIR_SISTEMA_PORTA",
+    "dbname": "NIR_SISTEMA_BANCO",
+    "user": "NIR_SISTEMA_USUARIO",
+}
+VARIAVEL_SENHA_SISTEMA = "NIR_SISTEMA_SENHA_ARQUIVO"
+# Banco que todo PostgreSQL tem: dali se cria o banco do sistema, se faltar.
+BANCO_MANUTENCAO = "postgres"
 
 # Tabelas da base hospitalar que o NIR consulta (app.py: painel, dashboard e relatórios).
 TABELAS_HOSPITAL = (
@@ -106,6 +126,67 @@ def _gravar(dados):
     os.replace(tmp, ARQUIVO_CONFIG)
 
 
+# ------------------------------------------------------------------ segredos gerados
+
+def _ler_ou_gerar(caminho, gerar, modo):
+    """Conteúdo do arquivo; se não existir, grava gerar() nele (só uma vez)."""
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            valor = f.read().strip()
+        if valor:
+            return valor
+    except FileNotFoundError:
+        pass
+    valor = gerar()
+    try:
+        descritor = os.open(caminho, os.O_WRONLY | os.O_CREAT | os.O_EXCL, modo)
+    except FileExistsError:
+        # outro processo gravou ao mesmo tempo: vale o dele
+        with open(caminho, encoding="utf-8") as f:
+            return f.read().strip()
+    with os.fdopen(descritor, "w", encoding="utf-8") as f:
+        f.write(valor)
+    return valor
+
+
+def chave_sessao():
+    """SECRET_KEY do Flask: a da variável de ambiente ou uma gerada e guardada."""
+    return os.environ.get("SECRET_KEY") or _ler_ou_gerar(
+        ARQUIVO_CHAVE_SESSAO, lambda: secrets.token_hex(32), 0o600
+    )
+
+
+def garantir_senha_banco_local():
+    """Gera a senha do PostgreSQL do compose, se ainda não existir.
+
+    Fica legível para o serviço db (que lê o arquivo com outro usuário); só os
+    dois contêineres montam esse volume."""
+    caminho = os.environ.get(VARIAVEL_SENHA_SISTEMA)
+    if caminho:
+        _ler_ou_gerar(caminho, lambda: secrets.token_urlsafe(24), 0o644)
+
+
+def _senha_banco_local():
+    caminho = os.environ.get(VARIAVEL_SENHA_SISTEMA)
+    if not caminho:
+        return ""
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def padroes(tipo):
+    """Valores dos campos ainda não salvos (sistema: os do Docker, se houver)."""
+    valores = {campo: PADROES[campo] for campo in CAMPOS[tipo]}
+    if tipo == "sistema":
+        for campo, variavel in VARIAVEIS_SISTEMA.items():
+            valores[campo] = os.environ.get(variavel) or valores[campo]
+        valores["password"] = _senha_banco_local()
+    return valores
+
+
 # ------------------------------------------------------------------ senha do admin
 
 def admin_senha_hash():
@@ -122,17 +203,27 @@ def definir_admin_senha_hash(senha_hash):
 # ------------------------------------------------------------------ conexões
 
 def banco(tipo):
-    """Configuração salva da conexão (com os padrões nos campos vazios)."""
+    """Configuração salva da conexão; sem nada salvo, os valores sugeridos."""
     salvo = _ler().get(tipo) or {}
-    return {campo: str(salvo.get(campo) or PADROES[campo]) for campo in CAMPOS[tipo]}
+    base = {c: PADROES[c] for c in CAMPOS[tipo]} if salvo else padroes(tipo)
+    return {campo: str(salvo.get(campo) or base[campo]) for campo in CAMPOS[tipo]}
+
+
+def senha_automatica(tipo):
+    """Senha ainda não salva, vinda da gerada para o PostgreSQL do compose."""
+    try:
+        return not _ler().get(tipo) and bool(padroes(tipo)["password"])
+    except ConfiguracaoIlegivel:
+        return False
 
 
 def configurado(tipo):
+    """Conexão salva pelo admin (os valores sugeridos sozinhos não contam)."""
     try:
-        cfg = banco(tipo)
+        salvo = _ler().get(tipo) or {}
     except ConfiguracaoIlegivel:
         return False
-    return all(cfg[c] for c in ("host", "port", "dbname", "user"))
+    return all(salvo.get(c) for c in ("host", "port", "dbname", "user"))
 
 
 def mesclar(tipo, enviados):
@@ -183,11 +274,70 @@ def conectar(tipo, cfg=None, **extras):
     return psycopg.connect(**parametros, row_factory=dict_row)
 
 
+def _conectar_manutencao(cfg):
+    return conectar(
+        "sistema", {**cfg, "dbname": BANCO_MANUTENCAO},
+        connect_timeout=5, autocommit=True,
+    )
+
+
+def _banco_inexistente(cfg):
+    """O servidor responde, mas o banco do sistema não existe: o que dá para fazer.
+
+    None se o problema é outro (servidor fora, senha errada...). Confere no
+    catálogo, não pela mensagem de erro, que muda com o idioma do servidor."""
+    try:
+        conn = _conectar_manutencao(cfg)
+    except psycopg.Error:
+        return None
+    with conn:
+        if conn.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (cfg["dbname"],)
+        ).fetchone():
+            return None
+        info = conn.execute(
+            """
+            SELECT version() AS versao, current_user AS usuario,
+                   (SELECT rolcreatedb OR rolsuper FROM pg_roles
+                    WHERE rolname = current_user) AS pode
+            """
+        ).fetchone()
+
+    pode = bool(info["pode"])
+    resultado = {
+        "ok": pode,
+        "versao": info["versao"].split(" on ")[0],
+        "usuario": info["usuario"],
+        "banco_existe": False,
+        "schema_existe": False,
+        "pode_criar": pode,
+    }
+    if not pode:
+        resultado["erro"] = (
+            f"O banco {cfg['dbname']} não existe e o usuário "
+            f"{info['usuario']} não pode criá-lo."
+        )
+        resultado["sql_banco"] = sql_criar_banco(cfg["dbname"], info["usuario"])
+    return resultado
+
+
+def criar_banco(cfg):
+    """CREATE DATABASE do banco do sistema (fora de transação, como exige)."""
+    with _conectar_manutencao(cfg) as conn:
+        conn.execute(
+            sql.SQL("CREATE DATABASE {}").format(sql.Identifier(cfg["dbname"]))
+        )
+
+
 def testar(tipo, cfg):
     """Tenta conectar com os dados informados e confere o que o NIR precisa."""
     try:
         conn = conectar(tipo, cfg, connect_timeout=5)
     except psycopg.Error as erro:
+        if tipo == "sistema":
+            sem_banco = _banco_inexistente(cfg)
+            if sem_banco:
+                return sem_banco
         return {"ok": False, "erro": mensagem_erro(erro)}
 
     try:
@@ -199,6 +349,7 @@ def testar(tipo, cfg):
                 "ok": True,
                 "versao": info["versao"].split(" on ")[0],
                 "usuario": info["usuario"],
+                "banco_existe": True,
             }
 
             if tipo == "hospital":
@@ -243,11 +394,20 @@ def testar(tipo, cfg):
     return resultado
 
 
+def _identificador(nome):
+    # entre aspas: o nome pode ter maiúsculas, hífen, ponto etc.
+    return '"' + nome.replace('"', '""') + '"'
+
+
 def sql_criar_schema(usuario):
     """SQL para um administrador do PostgreSQL criar o schema do NIR."""
-    # usuário entre aspas: o nome pode ter maiúsculas, hífen, ponto etc.
-    dono = '"' + usuario.replace('"', '""') + '"'
-    return f"CREATE SCHEMA IF NOT EXISTS {SCHEMA_SISTEMA} AUTHORIZATION {dono};"
+    return (f"CREATE SCHEMA IF NOT EXISTS {SCHEMA_SISTEMA} "
+            f"AUTHORIZATION {_identificador(usuario)};")
+
+
+def sql_criar_banco(banco, usuario):
+    """SQL para um administrador do PostgreSQL criar o banco do sistema."""
+    return f"CREATE DATABASE {_identificador(banco)} OWNER {_identificador(usuario)};"
 
 
 def mensagem_erro(erro):

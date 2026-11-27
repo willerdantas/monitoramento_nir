@@ -23,10 +23,11 @@ RUN pip install --no-cache-dir --default-timeout=60 --retries 5 \
 
 COPY . .
 
-# Usuário sem privilégios; /dados guarda config_nir.enc e .chave_config (volume).
+# Usuário sem privilégios. Volumes: /dados guarda config_nir.enc, .chave_config
+# e .chave_sessao; /segredos, a senha gerada do PostgreSQL do compose.
 RUN useradd --create-home --uid 1000 nir \
-    && mkdir -p /dados \
-    && chown nir:nir /dados
+    && mkdir -p /dados /segredos \
+    && chown nir:nir /dados /segredos
 USER nir
 
 EXPOSE 5005

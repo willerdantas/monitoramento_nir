@@ -21,7 +21,7 @@ O NIR usa duas conexões, configuradas na própria tela de Configuração:
 | Conexão | Para que serve | Acesso |
 |---|---|---|
 | **Base hospitalar** | Lê internações, leitos e relatórios de alta (`t_internacao`, `t_internacao_leito`, `t_internacao_alta`, `t_leito`, `t_leito_interditado`, `t_clinica`, `t_destino`, `t_enfermaria`, `t_paciente`) | Somente leitura |
-| **Banco do sistema** | Guarda os dados do NIR no schema `painel_nir` (usuários, perfis, auditoria). O schema e as tabelas são criados ao salvar a conexão | Leitura e escrita |
+| **Banco do sistema** | Guarda os dados do NIR no schema `painel_nir` (usuários, perfis, auditoria). Ao salvar a conexão, o NIR cria o que faltar: o banco, o schema e as tabelas | Leitura e escrita |
 
 As conexões e a senha do usuário `admin` ficam criptografadas no arquivo
 `config_nir.enc`. A chave fica em `.chave_config` (ou na variável
@@ -69,40 +69,43 @@ rede à base hospitalar e, no build, acesso ao PyPI (direto, por proxy ou por um
 espelho). A voz neural precisa de internet no servidor; sem ela o painel usa a
 voz do navegador.
 
-1. Crie o `.env` a partir do modelo e preencha `SECRET_KEY` e `NIR_DB_SENHA`:
+1. Copie o projeto para o servidor e suba os serviços. **Não precisa de `.env`:**
 
    ```bash
-   cp .env.example .env
-   python3 -c "import secrets; print(secrets.token_hex(32))"   # valor para SECRET_KEY
-   ```
-
-   O `.env` não vem no git: sem ele o compose para com
-   `required variable SECRET_KEY is missing a value`. Se o servidor usa proxy ou
-   um espelho do PyPI, preencha também `HTTP_PROXY`, `HTTPS_PROXY` e
-   `PIP_INDEX_URL` no `.env`.
-
-2. Suba os serviços:
-
-   ```bash
+   git clone https://github.com/willerdantas/monitoramento_nir.git
+   cd monitoramento_nir
    docker compose up -d --build
    ```
 
-   - `nir`: a aplicação, em `http://<servidor>:5005` (porta definida por `NIR_PORTA`).
-   - `db`: PostgreSQL 16 do banco do sistema (só acessível pela rede interna do compose).
+   - `nir`: a aplicação, em `http://<servidor>:5005`.
+   - `db`: PostgreSQL 16 do banco do sistema (só acessível pela rede interna do
+     compose). Sobe logo depois do `nir`.
 
-3. Faça o primeiro acesso (veja abaixo) e, em **Configuração**, cadastre:
+   Na primeira subida são gerados e guardados nos volumes a chave das sessões e
+   a senha do PostgreSQL do `db`. Se o servidor usa proxy, um espelho do PyPI ou
+   outra porta, crie antes um `.env` a partir do `.env.example` (tudo nele é
+   opcional).
+
+2. Faça o primeiro acesso: `http://<servidor>:5005/login`, usuário **`admin`** e
+   **senha em branco**. Defina a senha do administrador; em seguida você é levado
+   à **Configuração**.
+
+3. Na **Configuração**, cadastre as duas conexões (**Testar conexão** e
+   **Salvar**):
+   - **Banco do sistema:** já vem preenchido com o `db` do compose (servidor
+     `db`, porta `5432`, banco e usuário `nir`, senha gerada). Basta salvar: o
+     NIR cria o banco (se não existir), o schema `painel_nir` e as tabelas.
+     Para usar outro PostgreSQL, troque os campos; o usuário precisa poder criar
+     o banco (`CREATEDB`) ou o banco já deve existir.
    - **Base hospitalar:** o endereço do servidor da base, banco, schema
      (ex.: `integra_local`) e um usuário de leitura.
-   - **Banco do sistema:** servidor `db`, porta `5432`, banco/usuário/senha iguais
-     a `NIR_DB_NOME`, `NIR_DB_USUARIO` e `NIR_DB_SENHA` do `.env`.
 
-   Use **Testar conexão** antes de **Salvar**.
-
-Dados persistentes ficam em dois volumes:
+Dados persistentes ficam em três volumes:
 
 | Volume | Conteúdo |
 |---|---|
-| `nir_dados` (`/dados`) | `config_nir.enc` e `.chave_config` |
+| `nir_dados` (`/dados`) | `config_nir.enc`, `.chave_config` e `.chave_sessao` |
+| `nir_segredos` (`/segredos`) | senha gerada do PostgreSQL do `db` (o `db` só lê) |
 | `nir_db` | dados do PostgreSQL do sistema |
 
 ### Comandos úteis
@@ -112,6 +115,7 @@ docker compose logs -f nir                 # logs da aplicação
 docker compose ps                          # estado e healthcheck
 docker compose up -d --build               # atualizar depois de mudar o código
 docker compose down                        # parar (os volumes continuam)
+docker compose exec nir cat /segredos/senha_banco   # senha gerada do PostgreSQL do db
 
 # backup da configuração do NIR (conexões, senha do admin e chave)
 docker compose cp nir:/dados ./backup-dados-nir
@@ -137,12 +141,13 @@ endereço real do servidor de banco.
 
 | Mensagem | Causa e solução |
 |---|---|
-| `required variable SECRET_KEY` (ou `NIR_DB_SENHA`) `is missing a value` | Falta o `.env` na pasta do projeto: `cp .env.example .env` e preencha. |
+| `required variable ... is missing a value` | Versão antiga do `docker-compose.yml`: atualize o projeto (`git pull`); a atual não exige `.env`. |
 | `pip install` com `Connection timed out`, `ProxyError` ou `CERTIFICATE_VERIFY_FAILED` | O servidor não alcança o pypi.org: defina `HTTPS_PROXY` (e `HTTP_PROXY`) ou `PIP_INDEX_URL` com o espelho interno no `.env` e rode `docker compose build --no-cache`. |
 | `Bind for 0.0.0.0:5005 failed: port is already allocated` | Outro serviço usa a porta: troque `NIR_PORTA` no `.env`. |
 | `docker: 'compose' is not a docker command` | Compose antigo: instale o plugin (`docker-compose-plugin`) ou use `docker-compose` com hífen. |
 | Contêiner `nir` reiniciando sem parar | Veja `docker compose logs nir`. Se for `PermissionError` em `/dados`, o volume foi criado com outro dono: `docker compose exec -u root nir chown -R nir:nir /dados`. |
-| `nir` não sobe e o `db` fica `unhealthy` | Veja `docker compose logs db`. Se `NIR_DB_SENHA` mudou depois do primeiro `up`, o PostgreSQL mantém a senha antiga do volume `nir_db`. |
+| `db` não sobe (`dependency failed to start`) | O `db` espera o `nir` ficar saudável: veja `docker compose logs nir` primeiro. |
+| **Testar conexão** do banco do sistema dá `password authentication failed` | O volume `nir_db` é de uma instalação anterior, com outra senha. Instalação nova sem dados: `docker compose down -v` e suba de novo (**apaga os dados do NIR**). |
 
 ## Execução local (sem Docker)
 
@@ -152,7 +157,7 @@ Requisitos: Python 3.12 ou mais novo.
 python -m venv .venv
 .venv\Scripts\activate            # Windows (no Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-cp .env.example .env              # preencha SECRET_KEY
+cp .env.example .env              # opcional (porta, voz, chave fixa)
 python app.py                     # http://localhost:5005
 ```
 
@@ -168,7 +173,9 @@ em Linux.
 
 1. Abra `/login` (botão **Entrar** do painel) e entre com o usuário **`admin`** e a **senha em branco**.
 2. Defina a senha do administrador (mínimo de 8 caracteres).
-3. Você é levado à **Configuração** para cadastrar as duas conexões.
+3. Você é levado à **Configuração** para cadastrar as duas conexões. Ao salvar
+   o banco do sistema, o banco, o schema `painel_nir` e as tabelas que faltarem
+   são criados.
 
 O `admin` fica guardado no `config_nir.enc` (não no banco), para sempre ser
 possível entrar e corrigir as conexões. Enquanto a senha não for definida,
@@ -182,11 +189,12 @@ login espera 1 minuto a cada nova tentativa.
 
 | Variável | Obrigatória | Padrão | Descrição |
 |---|---|---|---|
-| `SECRET_KEY` | sim | — | Chave das sessões do Flask |
+| `SECRET_KEY` | não | gerada em `.chave_sessao` | Chave das sessões do Flask |
 | `PORT` | não | `5005` | Porta de `python app.py` (no Docker é fixa em 5005) |
 | `NIR_PORTA` | não | `5005` | Porta publicada no servidor pelo Docker Compose |
-| `NIR_DB_NOME`, `NIR_DB_USUARIO`, `NIR_DB_SENHA` | sim, no Docker | `nir`, `nir`, — | Banco do sistema do serviço `db` |
-| `NIR_DADOS_DIR` | não | pasta do código (`/dados` no Docker) | Onde ficam `config_nir.enc` e `.chave_config` |
+| `NIR_DB_NOME`, `NIR_DB_USUARIO` | não | `nir`, `nir` | Banco e usuário do serviço `db` (só na primeira subida); a senha é gerada |
+| `NIR_DADOS_DIR` | não | pasta do código (`/dados` no Docker) | Onde ficam `config_nir.enc`, `.chave_config` e `.chave_sessao` |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `PIP_INDEX_URL` | não | — | Proxy e espelho do PyPI do servidor (build e voz) |
 | `NIR_CHAVE_CONFIG` | não | — | Chave de criptografia da configuração (no lugar do `.chave_config`) |
 | `NIR_INTERVALO_CHAMADAS` | não | `5` | Segundos entre as consultas do painel à base hospitalar |
 | `NIR_VOZ` | não | `pt-BR-FranciscaNeural` | Voz das chamadas (`pt-BR-AntonioNeural`, `pt-BR-ThalitaMultilingualNeural`) |

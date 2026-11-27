@@ -30,7 +30,8 @@ from consultas import (  # noqa: E402
 )
 
 app = Flask(__name__)
-app.secret_key = os.environ["SECRET_KEY"]
+# SECRET_KEY do ambiente ou, sem ela (Docker sem .env), uma gerada no volume.
+app.secret_key = config_nir.chave_sessao()
 
 # Usuário administrador local: a senha fica no config_nir.enc (não no banco),
 # para sempre ser possível entrar e corrigir as conexões.
@@ -362,12 +363,13 @@ def perfis():
 @app.route("/configuracao")
 @requer_acesso("configuracao")
 def configuracao():
-    bancos, tem_senha, erro_config = {}, {}, None
+    bancos, tem_senha, senha_automatica, erro_config = {}, {}, {}, None
 
     try:
         for tipo in config_nir.TIPOS:
             cfg = config_nir.banco(tipo)
             tem_senha[tipo] = bool(cfg.pop("password"))
+            senha_automatica[tipo] = config_nir.senha_automatica(tipo)
             bancos[tipo] = cfg
     except config_nir.ConfiguracaoIlegivel as erro:
         erro_config = str(erro)
@@ -377,11 +379,13 @@ def configuracao():
                 for campo in config_nir.CAMPOS[tipo] if campo != "password"
             }
             tem_senha[tipo] = False
+            senha_automatica[tipo] = False
 
     return render_template(
         "configuracao.html",
         bancos=bancos,
         tem_senha=tem_senha,
+        senha_automatica=senha_automatica,
         erro_config=erro_config,
         schema_sistema=config_nir.SCHEMA_SISTEMA,
     )
@@ -423,15 +427,19 @@ def configuracao_salvar():
         return jsonify(teste)
 
     if tipo == "sistema":
+        # Cria o que faltar: o banco, o schema painel_nir e as tabelas.
         try:
+            if not teste["banco_existe"]:
+                config_nir.criar_banco(cfg)
+                teste["banco_criado"] = True
             inicializar_banco(cfg)
         except psycopg.Error as erro:
-            app.logger.exception("Falha ao criar o schema painel_nir")
+            app.logger.exception("Falha ao criar o banco do sistema")
             return jsonify({
                 "ok": False,
-                "erro": "Conectou, mas não foi possível criar o schema "
-                        f"{config_nir.SCHEMA_SISTEMA} e as tabelas: "
-                        + config_nir.mensagem_erro(erro),
+                "erro": "Conectou, mas não foi possível criar o banco "
+                        f"{cfg['dbname']}, o schema {config_nir.SCHEMA_SISTEMA} "
+                        "e as tabelas: " + config_nir.mensagem_erro(erro),
                 "sql_schema": teste.get("sql_schema"),
             })
         teste["schema_criado"] = not teste["schema_existe"]
@@ -773,14 +781,39 @@ def saude():
     return jsonify({"status": "ok"})
 
 
-def iniciar():
-    """Prepara o banco do sistema na subida (python app.py e wsgi.py)."""
-    # Sem banco o servidor ainda sobe: o admin entra e configura as conexões.
-    if config_nir.configurado("sistema"):
+# Na subida o banco do sistema pode ainda não estar pronto (servidor
+# reiniciando): tenta de novo por alguns minutos, em segundo plano.
+TENTATIVAS_INICIO = 30
+ESPERA_INICIO = 10  # segundos
+
+
+def _preparar_banco_sistema():
+    for tentativa in range(1, TENTATIVAS_INICIO + 1):
         try:
             inicializar_banco()
-        except psycopg.Error as erro:
-            app.logger.error("Banco do sistema indisponível: %s", erro)
+            return
+        except (psycopg.Error, config_nir.ConfiguracaoAusente) as erro:
+            app.logger.warning(
+                "Banco do sistema indisponível (tentativa %s de %s): %s",
+                tentativa, TENTATIVAS_INICIO, erro,
+            )
+            time.sleep(ESPERA_INICIO)
+    app.logger.error("Banco do sistema não respondeu; tabelas não verificadas.")
+
+
+def iniciar():
+    """Prepara a subida (python app.py e wsgi.py)."""
+    # No Docker: a senha do PostgreSQL do compose, antes de o serviço db subir
+    # (ele espera o NIR ficar saudável para ler o arquivo).
+    config_nir.garantir_senha_banco_local()
+
+    # Sem banco configurado o servidor sobe do mesmo jeito: o admin entra
+    # (primeiro acesso), define a senha e configura as conexões; ao salvar o
+    # banco do sistema, o banco, o schema e as tabelas são criados.
+    if config_nir.configurado("sistema"):
+        threading.Thread(
+            target=_preparar_banco_sistema, name="preparar-banco", daemon=True
+        ).start()
 
 
 if __name__ == "__main__":

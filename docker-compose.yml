@@ -1,9 +1,17 @@
+# Sobe sem .env: docker compose up -d --build
+#
+# - A chave das sessões e a senha do PostgreSQL são geradas na primeira subida
+#   e guardadas nos volumes (nir_dados e nir_segredos).
+# - As conexões são configuradas no primeiro acesso: admin com senha em branco
+#   -> definir a senha -> Configuração. O banco do sistema já vem preenchido
+#   com o serviço db abaixo; ao salvar, o NIR cria o banco, o schema
+#   painel_nir e as tabelas que faltarem.
+# - Um .env (modelo em .env.example) é opcional: porta, proxy, voz etc.
 services:
   nir:
     build:
       context: .
-      # Servidor atrás de proxy ou sem acesso direto ao PyPI: defina no .env
-      # (vazio = sem proxy, PyPI padrão).
+      # Servidor atrás de proxy ou sem acesso direto ao PyPI (vazio = direto).
       args:
         HTTP_PROXY: ${HTTP_PROXY:-}
         HTTPS_PROXY: ${HTTPS_PROXY:-}
@@ -11,10 +19,9 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     image: monitoramento-leitos-nir
     restart: unless-stopped
-    # As variáveis vêm do .env (lido pelo próprio compose). Sem .env, o compose
-    # para aqui com a mensagem do SECRET_KEY, em vez de subir quebrado.
     environment:
-      SECRET_KEY: ${SECRET_KEY:?crie o arquivo .env a partir do .env.example e defina SECRET_KEY}
+      # vazio: a chave é gerada e guardada em /dados/.chave_sessao
+      SECRET_KEY: ${SECRET_KEY:-}
       NIR_CHAVE_CONFIG: ${NIR_CHAVE_CONFIG:-}
       NIR_INTERVALO_CHAMADAS: ${NIR_INTERVALO_CHAMADAS:-5}
       NIR_VOZ: ${NIR_VOZ:-pt-BR-FranciscaNeural}
@@ -22,7 +29,13 @@ services:
       # proxy também para a voz neural (serviço da Microsoft)
       HTTP_PROXY: ${HTTP_PROXY:-}
       HTTPS_PROXY: ${HTTPS_PROXY:-}
-      NO_PROXY: ${NO_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,db}
+      # Banco do sistema sugerido na tela de Configuração: o serviço db.
+      NIR_SISTEMA_HOST: db
+      NIR_SISTEMA_PORTA: "5432"
+      NIR_SISTEMA_BANCO: ${NIR_DB_NOME:-nir}
+      NIR_SISTEMA_USUARIO: ${NIR_DB_USUARIO:-nir}
+      NIR_SISTEMA_SENHA_ARQUIVO: /segredos/senha_banco
       # fixos dentro do contêiner (a porta publicada no servidor é NIR_PORTA)
       PORT: "5005"
       NIR_DADOS_DIR: /dados
@@ -30,23 +43,32 @@ services:
       - "${NIR_PORTA:-5005}:5005"
     volumes:
       - nir_dados:/dados
-    depends_on:
-      db:
-        condition: service_healthy
+      - nir_segredos:/segredos
+    # o db espera este healthcheck: intervalo curto para não atrasar a subida
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5005/saude', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
-  # Banco do sistema (schema painel_nir: usuários, perfis, auditoria).
-  # Na tela de configuração do NIR, use servidor "db", porta 5432 e os dados
-  # NIR_DB_* do .env. A base hospitalar continua sendo a externa.
+  # Banco do sistema (schema painel_nir: usuários, perfis, auditoria). Só é
+  # acessível pela rede interna do compose. Sobe depois do NIR, que gera a
+  # senha em nir_segredos na primeira subida.
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${NIR_DB_NOME:-nir}
       POSTGRES_USER: ${NIR_DB_USUARIO:-nir}
-      POSTGRES_PASSWORD: ${NIR_DB_SENHA:?defina NIR_DB_SENHA no arquivo .env}
+      POSTGRES_PASSWORD_FILE: /run/segredos/senha_banco
       TZ: America/Fortaleza
     volumes:
       - nir_db:/var/lib/postgresql/data
+      - nir_segredos:/run/segredos:ro
+    depends_on:
+      nir:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -57,3 +79,4 @@ services:
 volumes:
   nir_dados:
   nir_db:
+  nir_segredos:
