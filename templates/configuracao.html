@@ -124,6 +124,12 @@ function descreverTeste(tipoBanco, r) {
         } else {
             html += "<br>Todas as tabelas usadas pelo NIR foram encontradas.";
         }
+        if (r.sem_cancelamento) {
+            tipo = "aviso";
+            html += "<br><br><strong>A tabela <code>t_internacao_alta</code> não tem a coluna " +
+                "<code>dat_cancelamento</code>:</strong> os relatórios de alta cancelados " +
+                "vão aparecer no painel e nos relatórios.";
+        }
     } else if (r.banco_criado) {
         html += "<br>Banco, schema <code>" + SCHEMA_SISTEMA + "</code> e tabelas criados.";
     } else if (r.banco_existe === false) {

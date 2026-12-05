@@ -41,7 +41,9 @@ dois arquivos juntos no backup.
   movimento em `t_internacao_leito` está aberto (sem alta e sem destino).
 - **Relatório cancelado** (`t_internacao_alta.dat_cancelamento` preenchido) é
   ignorado no painel, no dashboard e nos relatórios: vale o último relatório não
-  cancelado da internação, e se todos foram cancelados ela sai da lista.
+  cancelado da internação, e se todos foram cancelados ela sai da lista. Se a
+  base hospitalar não tiver essa coluna, o NIR funciona sem esse filtro (o
+  **Testar conexão** avisa).
 - **Alta efetivada:** movimento com destino 1, 3 ou 4 (residência, outro
   hospital, óbito) que ainda é o último do leito. Quando o leito é ocupado de
   novo, sai da lista.
@@ -149,6 +151,7 @@ endereço real do servidor de banco.
 | `Bind for 0.0.0.0:5005 failed: port is already allocated` | Outro serviço usa a porta: troque `NIR_PORTA` no `.env`. |
 | `docker: 'compose' is not a docker command` | Compose antigo: instale o plugin (`docker-compose-plugin`) ou use `docker-compose` com hífen. |
 | Contêiner `nir` reiniciando sem parar | Veja `docker compose logs nir`. Se for `PermissionError` em `/dados`, o volume foi criado com outro dono: `docker compose exec -u root nir chown -R nir:nir /dados`. |
+| Painel com "Lista indisponível: falha na consulta à base hospitalar" | A consulta da lista deu erro: veja o motivo em `docker compose logs nir` (ex.: tabela ou coluna que não existe na cópia da base, usuário sem permissão de leitura). Use também **Testar conexão** da base hospitalar. |
 | `db` não sobe (`dependency failed to start`) | O `db` espera o `nir` ficar saudável: veja `docker compose logs nir` primeiro. |
 | **Testar conexão** do banco do sistema dá `password authentication failed` | O volume `nir_db` é de uma instalação anterior, com outra senha. Instalação nova sem dados: `docker compose down -v` e suba de novo (**apaga os dados do NIR**). |
 

@@ -23,10 +23,10 @@ import voz  # noqa: E402
 from banco_sistema import PAGINAS, inicializar_banco  # noqa: E402
 from consultas import (  # noqa: E402
     CLINICAS_PAINEL, CTE_RELATORIO, CTE_RELATORIO_VAZIA, LIMITE_LINHAS_RELATORIO,
-    MARCADOR_CTE_RELATORIO, MARCADOR_MOMENTO_RELATORIO,
+    MARCADOR_CTE_RELATORIO,
     SQL_ALTAS_EFETIVADAS, SQL_ALTAS_POR_DIA, SQL_CLINICAS_FILTRO,
     SQL_LEITOS_FILTRO, SQL_RELATORIO_DAS_INTERNACOES, SQL_RELATORIOS_ALTA,
-    SQL_RELATORIOS_POR_DIA, SQL_TEMPOS_ALTA, momento_relatorio,
+    SQL_RELATORIOS_POR_DIA, SQL_TEMPOS_ALTA, preparar_relatorio,
 )
 
 app = Flask(__name__)
@@ -559,15 +559,13 @@ def api_dashboard():
 
     try:
         with config_nir.conectar("hospital") as conn:
-            momento = momento_relatorio(conn)
-            if momento == "NULL::timestamp":
+            relatorio = preparar_relatorio(conn)
+            if not relatorio.disponivel:
                 # sem coluna de data em t_internacao_alta, não há como contar por dia
                 dias_rel, relatorios, erro_relatorios = [], [], True
             else:
                 dias_rel, relatorios, erro_relatorios = serie_por_dia(
-                    conn,
-                    SQL_RELATORIOS_POR_DIA.replace(MARCADOR_MOMENTO_RELATORIO, momento),
-                    parametros,
+                    conn, relatorio.sql(SQL_RELATORIOS_POR_DIA), parametros,
                 )
             dias, altas, erro_altas = serie_por_dia(conn, SQL_ALTAS_POR_DIA, parametros)
     except ERROS_BANCO:
@@ -631,20 +629,16 @@ def consultar_relatorios(conn, parametros):
         "clinica": parametros["clinica"],
         "leito": parametros["leito"],
     }
-    momento = momento_relatorio(conn)
-    disponivel = momento != "NULL::timestamp"
-    cte = (
-        CTE_RELATORIO.replace(MARCADOR_MOMENTO_RELATORIO, momento)
-        if disponivel else CTE_RELATORIO_VAZIA
-    )
+    relatorio = preparar_relatorio(conn)
+    disponivel = relatorio.disponivel
+    cte = relatorio.sql(CTE_RELATORIO) if disponivel else CTE_RELATORIO_VAZIA
 
     periodo = conn.execute(
         SQL_TEMPOS_ALTA.replace(MARCADOR_CTE_RELATORIO, cte), parametros
     ).fetchall()
 
     nao_efetivadas = conn.execute(
-        SQL_RELATORIOS_ALTA.replace(MARCADOR_MOMENTO_RELATORIO, momento),
-        pendencias,
+        relatorio.sql(SQL_RELATORIOS_ALTA), pendencias,
     ).fetchall() if disponivel else []
 
     sem_ocupacao = conn.execute(SQL_ALTAS_EFETIVADAS, pendencias).fetchall()
@@ -653,8 +647,7 @@ def consultar_relatorios(conn, parametros):
         relatorio_de = {
             r["isn_internacao"]: r["data_hora"]
             for r in conn.execute(
-                SQL_RELATORIO_DAS_INTERNACOES.replace(
-                    MARCADOR_MOMENTO_RELATORIO, momento),
+                relatorio.sql(SQL_RELATORIO_DAS_INTERNACOES),
                 {"internacoes": [l["isn_internacao"] for l in sem_ocupacao]},
             )
         }

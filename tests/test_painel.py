@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 
+import consultas
 import painel
 import voz
 
@@ -35,7 +36,8 @@ def _dados_falsos(monkeypatch, relatorios, efetivadas):
         return [dict(l) for l in linhas], len(linhas), False
 
     monkeypatch.setattr(painel.config_nir, "conectar", conectar)
-    monkeypatch.setattr(painel, "momento_relatorio", lambda conn: "NULL::timestamp")
+    monkeypatch.setattr(painel, "preparar_relatorio",
+                        lambda conn: consultas.RelatorioAlta({}))
     monkeypatch.setattr(painel, "consultar_lista", consultar_lista)
 
 

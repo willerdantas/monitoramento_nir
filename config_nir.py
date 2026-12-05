@@ -369,6 +369,20 @@ def testar(tipo, cfg):
                 resultado["tabelas_faltando"] = [
                     t for t in TABELAS_HOSPITAL if t not in encontradas
                 ]
+                # Sem ela o NIR funciona, mas não tem como ignorar os
+                # relatórios de alta cancelados (consultas.RelatorioAlta).
+                resultado["sem_cancelamento"] = (
+                    "t_internacao_alta" in encontradas
+                    and conn.execute(
+                        """
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = %s
+                          AND table_name = 't_internacao_alta'
+                          AND column_name = 'dat_cancelamento'
+                        """,
+                        (cfg["schema"],),
+                    ).fetchone() is None
+                )
             else:
                 schema = conn.execute(
                     """

@@ -16,8 +16,8 @@ import psycopg
 
 import config_nir
 from consultas import (
-    LIMITE_PAINEL, MARCADOR_MOMENTO_RELATORIO, SQL_ALTAS_EFETIVADAS,
-    SQL_RELATORIOS_ALTA, momento_relatorio,
+    LIMITE_PAINEL, SQL_ALTAS_EFETIVADAS,
+    SQL_RELATORIOS_ALTA, preparar_relatorio,
 )
 
 log = logging.getLogger(__name__)
@@ -64,9 +64,7 @@ def consultar_chamadas():
     """As duas listas do painel; None se a base hospitalar não responder."""
     try:
         with config_nir.conectar("hospital", connect_timeout=5) as conn:
-            sql_relatorios = SQL_RELATORIOS_ALTA.replace(
-                MARCADOR_MOMENTO_RELATORIO, momento_relatorio(conn)
-            )
+            sql_relatorios = preparar_relatorio(conn).sql(SQL_RELATORIOS_ALTA)
             relatorios, total_relatorios, erro_relatorios = consultar_lista(
                 conn, sql_relatorios, PARAMETROS_PAINEL
             )

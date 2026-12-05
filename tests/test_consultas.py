@@ -20,12 +20,35 @@ def test_relatorio_cancelado_nao_vale_em_nenhuma_consulta():
     # painel/pendências, dashboard, tempos médios e altas sem nova ocupação
     for sql in (consultas.SQL_RELATORIOS_ALTA, consultas.SQL_RELATORIOS_POR_DIA,
                 consultas.CTE_RELATORIO, consultas.SQL_RELATORIO_DAS_INTERNACOES):
-        assert "tia.dat_cancelamento IS NULL" in sql
+        assert consultas.MARCADOR_CANCELAMENTO in sql
     # toda consulta que lê t_internacao_alta passa pelo filtro
     for nome in dir(consultas):
         valor = getattr(consultas, nome)
         if isinstance(valor, str) and "FROM t_internacao_alta" in valor:
-            assert consultas.RELATORIO_NAO_CANCELADO in valor, nome
+            assert consultas.MARCADOR_CANCELAMENTO in valor, nome
+
+
+COLUNAS_COM_CANCELAMENTO = {"dat_cadastro": "timestamp without time zone",
+                            "dat_cancelamento": "timestamp without time zone"}
+
+
+def test_base_com_a_coluna_filtra_os_cancelados():
+    relatorio = consultas.RelatorioAlta(COLUNAS_COM_CANCELAMENTO)
+    sql = relatorio.sql(consultas.SQL_RELATORIOS_ALTA)
+    assert "AND tia.dat_cancelamento IS NULL" in sql
+    assert "MAX(tia.dat_cadastro::timestamp)" in sql
+    assert "__" not in sql                     # nenhum marcador sobrando
+
+
+def test_base_sem_a_coluna_nao_quebra_a_consulta():
+    # Cópia da base sem dat_cancelamento: antes a consulta dava erro e o
+    # painel mostrava "Nenhum registro disponível".
+    relatorio = consultas.RelatorioAlta({"dat_cadastro": "timestamp without time zone"})
+    for sql in (consultas.SQL_RELATORIOS_ALTA, consultas.SQL_RELATORIOS_POR_DIA,
+                consultas.CTE_RELATORIO, consultas.SQL_RELATORIO_DAS_INTERNACOES):
+        pronto = relatorio.sql(sql)
+        assert "dat_cancelamento" not in pronto
+        assert "__" not in pronto
 
 
 def test_regras_comuns_do_painel():

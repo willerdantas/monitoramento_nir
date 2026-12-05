@@ -127,12 +127,14 @@ function chave(item) {
         : "R" + item.isn_internacao;
 }
 
-function desenharLista(id, registros, efetivada) {
+function desenharLista(id, registros, efetivada, falhou = false) {
     const lista = el(id);
 
     if (!registros.length) {
-        lista.innerHTML =
-            '<p class="vazio">Nenhum registro disponível.</p>';
+        // Lista vazia por erro na consulta não é "nenhum registro": avisa.
+        lista.innerHTML = falhou
+            ? '<p class="vazio">Lista indisponível: falha na consulta à base hospitalar.</p>'
+            : '<p class="vazio">Nenhum registro disponível.</p>';
         lista.style.animation = "none";
         return;
     }
@@ -338,8 +340,10 @@ async function atualizarPainel() {
         const dados = await resposta.json();
         versaoAtual = dados.versao;
 
-        desenharLista("list1", dados.relatorio_alta || [], false);
-        desenharLista("list2", dados.altas_efetivadas || [], true);
+        desenharLista("list1", dados.relatorio_alta || [], false,
+                      dados.erro_relatorio_alta);
+        desenharLista("list2", dados.altas_efetivadas || [], true,
+                      dados.erro_altas_efetivadas);
 
         // Totais reais (as listas trazem só os registros mais recentes).
         el("n1").textContent = dados.total_relatorio_alta ?? 0;

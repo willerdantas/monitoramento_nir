@@ -44,9 +44,9 @@ MARCADOR_MOMENTO_RELATORIO = "__MOMENTO_RELATORIO__"
 _NOME_COLUNA = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
-def momento_relatorio(conn):
-    """Expressão SQL (alias tia) com a data/hora do relatório de alta."""
-    colunas = {
+def colunas_relatorio(conn):
+    """{coluna: tipo} de t_internacao_alta neste banco."""
+    return {
         r["column_name"]: r["data_type"]
         for r in conn.execute(
             """
@@ -60,6 +60,10 @@ def momento_relatorio(conn):
         # os nomes vão direto no SQL: só os que são identificadores simples
         if _NOME_COLUNA.match(r["column_name"])
     }
+
+
+def _expressao_momento(colunas):
+    """Expressão SQL (alias tia) com a data/hora do relatório de alta."""
     datas = [
         nome for nome, tipo in colunas.items()
         if tipo == "date" or tipo.startswith("timestamp")
@@ -76,10 +80,42 @@ def momento_relatorio(conn):
         return f"MAX(tia.{datas[0]}::timestamp)"
     return "NULL::timestamp"
 
+
 # Relatório de alta cancelado (dat_cancelamento preenchido) não vale em lugar
 # nenhum: sai do painel e dos relatórios. Vale o último relatório não
 # cancelado da internação; se todos foram cancelados, ela não tem relatório.
-RELATORIO_NAO_CANCELADO = "tia.dat_cancelamento IS NULL"
+# Cópias da base sem essa coluna não quebram as consultas: lá não há o que
+# filtrar (ver RelatorioAlta).
+COLUNA_CANCELAMENTO = "dat_cancelamento"
+RELATORIO_NAO_CANCELADO = f"tia.{COLUNA_CANCELAMENTO} IS NULL"
+MARCADOR_CANCELAMENTO = "__RELATORIO_NAO_CANCELADO__"
+
+
+class RelatorioAlta:
+    """Como ler t_internacao_alta neste banco (as colunas variam entre cópias).
+
+    sql() troca os marcadores das consultas pela data/hora do relatório e pelo
+    filtro de cancelados."""
+
+    def __init__(self, colunas):
+        self.momento = _expressao_momento(colunas)
+        # sem coluna de data não há como saber quando houve o relatório
+        self.disponivel = self.momento != "NULL::timestamp"
+        self.tem_cancelamento = COLUNA_CANCELAMENTO in colunas
+
+    def sql(self, texto):
+        filtro = RELATORIO_NAO_CANCELADO if self.tem_cancelamento else "TRUE"
+        return (texto.replace(MARCADOR_MOMENTO_RELATORIO, self.momento)
+                .replace(MARCADOR_CANCELAMENTO, filtro))
+
+
+def preparar_relatorio(conn):
+    return RelatorioAlta(colunas_relatorio(conn))
+
+
+def momento_relatorio(conn):
+    """Só a expressão da data/hora do relatório (ver RelatorioAlta)."""
+    return preparar_relatorio(conn).momento
 
 # Clínicas exibidas no painel (t_clinica.isn_clinica, alias tc).
 CLINICAS_PAINEL = (
@@ -137,7 +173,7 @@ SQL_RELATORIOS_ALTA = f"""
         FROM t_internacao_alta tia
         JOIN t_internacao ti ON ti.isn_internacao = tia.isn_internacao
         WHERE ti.isn_tipo_atendimento = 1
-          AND {RELATORIO_NAO_CANCELADO}
+          AND {MARCADOR_CANCELAMENTO}
         GROUP BY tia.isn_internacao
     ),
     mov_atual AS (
@@ -274,7 +310,7 @@ SQL_RELATORIOS_POR_DIA = f"""
         FROM t_internacao_alta tia
         JOIN t_internacao ti ON ti.isn_internacao = tia.isn_internacao
         WHERE ti.isn_tipo_atendimento = 1
-          AND {RELATORIO_NAO_CANCELADO}
+          AND {MARCADOR_CANCELAMENTO}
         GROUP BY tia.isn_internacao
     ),
     ultimo_mov AS (
@@ -319,7 +355,7 @@ CTE_RELATORIO = f"""
         SELECT tia.isn_internacao, {MARCADOR_MOMENTO_RELATORIO} AS data_hora
         FROM t_internacao_alta tia
         WHERE tia.isn_internacao IN (SELECT isn_internacao FROM altas)
-          AND {RELATORIO_NAO_CANCELADO}
+          AND {MARCADOR_CANCELAMENTO}
         GROUP BY tia.isn_internacao
 """
 CTE_RELATORIO_VAZIA = """
@@ -382,6 +418,6 @@ SQL_RELATORIO_DAS_INTERNACOES = f"""
     SELECT tia.isn_internacao, {MARCADOR_MOMENTO_RELATORIO} AS data_hora
     FROM t_internacao_alta tia
     WHERE tia.isn_internacao = ANY(%(internacoes)s)
-      AND {RELATORIO_NAO_CANCELADO}
+      AND {MARCADOR_CANCELAMENTO}
     GROUP BY tia.isn_internacao
 """
