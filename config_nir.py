@@ -66,9 +66,12 @@ BANCO_MANUTENCAO = "postgres"
 
 # Tabelas da base hospitalar que o NIR consulta (app.py: painel, dashboard e relatórios).
 TABELAS_HOSPITAL = (
-    "t_destino", "t_internacao", "t_internacao_alta", "t_internacao_leito",
+    "t_clinica", "t_destino", "t_enfermaria", "t_internacao",
+    "t_internacao_alta", "t_internacao_leito", "t_leito",
     "t_leito_interditado", "t_paciente",
 )
+# Limite de cada consulta do teste de conexão (as do painel podem demorar).
+TEMPO_LIMITE_TESTE = "60s"
 
 _SCHEMA_VALIDO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -340,6 +343,11 @@ def testar(tipo, cfg):
                 return sem_banco
         return {"ok": False, "erro": mensagem_erro(erro)}
 
+    if tipo == "hospital":
+        # cada leitura na sua transação: uma tabela sem permissão não
+        # esconde o resultado das outras
+        conn.autocommit = True
+
     try:
         with conn:
             info = conn.execute(
@@ -353,36 +361,7 @@ def testar(tipo, cfg):
             }
 
             if tipo == "hospital":
-                encontradas = {
-                    r["relname"] for r in conn.execute(
-                        """
-                        SELECT c.relname
-                        FROM pg_class c
-                        JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = %s
-                          AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
-                          AND c.relname = ANY(%s)
-                        """,
-                        (cfg["schema"], list(TABELAS_HOSPITAL)),
-                    )
-                }
-                resultado["tabelas_faltando"] = [
-                    t for t in TABELAS_HOSPITAL if t not in encontradas
-                ]
-                # Sem ela o NIR funciona, mas não tem como ignorar os
-                # relatórios de alta cancelados (consultas.RelatorioAlta).
-                resultado["sem_cancelamento"] = (
-                    "t_internacao_alta" in encontradas
-                    and conn.execute(
-                        """
-                        SELECT 1 FROM information_schema.columns
-                        WHERE table_schema = %s
-                          AND table_name = 't_internacao_alta'
-                          AND column_name = 'dat_cancelamento'
-                        """,
-                        (cfg["schema"],),
-                    ).fetchone() is None
-                )
+                _testar_hospital(conn, cfg, resultado)
             else:
                 schema = conn.execute(
                     """
@@ -406,6 +385,78 @@ def testar(tipo, cfg):
         return {"ok": False, "erro": mensagem_erro(erro)}
 
     return resultado
+
+
+def _testar_hospital(conn, cfg, resultado):
+    """Lê de verdade cada tabela e roda as consultas do painel.
+
+    Conectar não basta: um usuário sem permissão de leitura (SELECT) conecta,
+    mas todas as consultas falham e o painel fica sem dados. A conexão só é
+    dada como ok (e só pode ser salva) se tudo aqui funcionar."""
+    import consultas   # aqui dentro: consultas não depende deste módulo
+
+    schema = cfg["schema"]
+    conn.execute(f"SET statement_timeout = '{TEMPO_LIMITE_TESTE}'")
+
+    tabelas = []
+    for tabela in TABELAS_HOSPITAL:
+        try:
+            conn.execute(
+                sql.SQL("SELECT 1 FROM {}.{} LIMIT 1").format(
+                    sql.Identifier(schema), sql.Identifier(tabela))
+            ).fetchall()
+            tabelas.append({"tabela": tabela, "ok": True})
+        except psycopg.Error as erro:
+            tabelas.append({"tabela": tabela, "ok": False, "erro": mensagem_erro(erro)})
+    resultado["tabelas"] = tabelas
+
+    sem_leitura = [t["tabela"] for t in tabelas if not t["ok"]]
+    if sem_leitura:
+        resultado["ok"] = False
+        resultado["erro"] = (
+            f"Conectou como {resultado['usuario']}, mas não consegue ler "
+            f"{len(sem_leitura)} de {len(tabelas)} tabelas: o painel e os "
+            "relatórios ficariam sem dados."
+        )
+        resultado["sql_permissao"] = sql_permissao_leitura(
+            schema, sem_leitura, resultado["usuario"])
+        return
+
+    # As tabelas abrem: confere as consultas do painel, com as mesmas regras.
+    relatorio = consultas.preparar_relatorio(conn)
+    resultado["sem_cancelamento"] = not relatorio.tem_cancelamento
+    parametros = {"limite": 1, "clinica": None, "leito": None}
+    resultado["consultas"] = []
+    for nome, texto in (
+        ("Relatórios de alta do painel", relatorio.sql(consultas.SQL_RELATORIOS_ALTA)),
+        ("Altas efetivadas do painel", consultas.SQL_ALTAS_EFETIVADAS),
+    ):
+        try:
+            linhas = conn.execute(texto, parametros).fetchall()
+            resultado["consultas"].append({
+                "nome": nome, "ok": True,
+                "total": int(linhas[0]["total"]) if linhas else 0,
+            })
+        except psycopg.Error as erro:
+            resultado["consultas"].append(
+                {"nome": nome, "ok": False, "erro": mensagem_erro(erro)})
+
+    if not all(c["ok"] for c in resultado["consultas"]):
+        resultado["ok"] = False
+        resultado["erro"] = (
+            "As tabelas abrem, mas as consultas do painel falharam "
+            "(veja abaixo)."
+        )
+
+
+def sql_permissao_leitura(schema, tabelas, usuario):
+    """GRANT para um administrador do PostgreSQL liberar a leitura."""
+    nomes = ", ".join(f"{_identificador(schema)}.{_identificador(t)}" for t in tabelas)
+    dono = _identificador(usuario)
+    return "\n".join((
+        f"GRANT USAGE ON SCHEMA {_identificador(schema)} TO {dono};",
+        f"GRANT SELECT ON {nomes} TO {dono};",
+    ))
 
 
 def _identificador(nome):

@@ -103,7 +103,11 @@ voz do navegador.
      Para usar outro PostgreSQL, troque os campos; o usuário precisa poder criar
      o banco (`CREATEDB`) ou o banco já deve existir.
    - **Base hospitalar:** o endereço do servidor da base, banco, schema
-     (ex.: `integra_local`) e um usuário de leitura.
+     (ex.: `integra_local`) e um usuário de leitura. O **Testar conexão** lê
+     cada tabela usada pelo NIR e roda as consultas do painel, mostrando ✓/✗
+     por tabela e quantos registros o painel teria agora. Um usuário que conecta
+     mas não tem `SELECT` em alguma tabela é recusado (não dá para salvar), e a
+     tela mostra o `GRANT` que um administrador do PostgreSQL deve executar.
 
 Dados persistentes ficam em três volumes:
 
@@ -152,6 +156,7 @@ endereço real do servidor de banco.
 | `docker: 'compose' is not a docker command` | Compose antigo: instale o plugin (`docker-compose-plugin`) ou use `docker-compose` com hífen. |
 | Contêiner `nir` reiniciando sem parar | Veja `docker compose logs nir`. Se for `PermissionError` em `/dados`, o volume foi criado com outro dono: `docker compose exec -u root nir chown -R nir:nir /dados`. |
 | Painel com "Lista indisponível: falha na consulta à base hospitalar" | A consulta da lista deu erro: veja o motivo em `docker compose logs nir` (ex.: tabela ou coluna que não existe na cópia da base, usuário sem permissão de leitura). Use também **Testar conexão** da base hospitalar. |
+| **Testar conexão** da base hospitalar: "Conectou, mas sem acesso aos dados" | O usuário entra no banco mas não lê as tabelas marcadas com ✗ (`permission denied`). Execute o `GRANT` mostrado na tela como administrador do PostgreSQL, ou use outro usuário. |
 | `db` não sobe (`dependency failed to start`) | O `db` espera o `nir` ficar saudável: veja `docker compose logs nir` primeiro. |
 | **Testar conexão** do banco do sistema dá `password authentication failed` | O volume `nir_db` é de uma instalação anterior, com outra senha. Instalação nova sem dados: `docker compose down -v` e suba de novo (**apaga os dados do NIR**). |
 
