@@ -39,6 +39,9 @@ dois arquivos juntos no backup.
 - **Relatório de alta:** internação com registro em `t_internacao_alta` (vale o
   relatório mais recente) cujo paciente ainda está no leito, ou seja, o último
   movimento em `t_internacao_leito` está aberto (sem alta e sem destino).
+- **Relatório cancelado** (`t_internacao_alta.dat_cancelamento` preenchido) é
+  ignorado no painel, no dashboard e nos relatórios: vale o último relatório não
+  cancelado da internação, e se todos foram cancelados ela sai da lista.
 - **Alta efetivada:** movimento com destino 1, 3 ou 4 (residência, outro
   hospital, óbito) que ainda é o último do leito. Quando o leito é ocupado de
   novo, sai da lista.

@@ -16,6 +16,18 @@ def test_leito_interditado_so_sai_da_situacao_atual():
         assert consultas.LEITO_NAO_INTERDITADO not in sql
 
 
+def test_relatorio_cancelado_nao_vale_em_nenhuma_consulta():
+    # painel/pendências, dashboard, tempos médios e altas sem nova ocupação
+    for sql in (consultas.SQL_RELATORIOS_ALTA, consultas.SQL_RELATORIOS_POR_DIA,
+                consultas.CTE_RELATORIO, consultas.SQL_RELATORIO_DAS_INTERNACOES):
+        assert "tia.dat_cancelamento IS NULL" in sql
+    # toda consulta que lê t_internacao_alta passa pelo filtro
+    for nome in dir(consultas):
+        valor = getattr(consultas, nome)
+        if isinstance(valor, str) and "FROM t_internacao_alta" in valor:
+            assert consultas.RELATORIO_NAO_CANCELADO in valor, nome
+
+
 def test_regras_comuns_do_painel():
     for sql in (consultas.SQL_RELATORIOS_ALTA, consultas.SQL_ALTAS_EFETIVADAS):
         assert consultas.LEITO_VALIDO in sql

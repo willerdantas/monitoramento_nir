@@ -76,6 +76,11 @@ def momento_relatorio(conn):
         return f"MAX(tia.{datas[0]}::timestamp)"
     return "NULL::timestamp"
 
+# Relatório de alta cancelado (dat_cancelamento preenchido) não vale em lugar
+# nenhum: sai do painel e dos relatórios. Vale o último relatório não
+# cancelado da internação; se todos foram cancelados, ela não tem relatório.
+RELATORIO_NAO_CANCELADO = "tia.dat_cancelamento IS NULL"
+
 # Clínicas exibidas no painel (t_clinica.isn_clinica, alias tc).
 CLINICAS_PAINEL = (
     15, 17, 18, 20, 21, 22, 23, 24, 34, 35,
@@ -132,6 +137,7 @@ SQL_RELATORIOS_ALTA = f"""
         FROM t_internacao_alta tia
         JOIN t_internacao ti ON ti.isn_internacao = tia.isn_internacao
         WHERE ti.isn_tipo_atendimento = 1
+          AND {RELATORIO_NAO_CANCELADO}
         GROUP BY tia.isn_internacao
     ),
     mov_atual AS (
@@ -268,6 +274,7 @@ SQL_RELATORIOS_POR_DIA = f"""
         FROM t_internacao_alta tia
         JOIN t_internacao ti ON ti.isn_internacao = tia.isn_internacao
         WHERE ti.isn_tipo_atendimento = 1
+          AND {RELATORIO_NAO_CANCELADO}
         GROUP BY tia.isn_internacao
     ),
     ultimo_mov AS (
@@ -312,6 +319,7 @@ CTE_RELATORIO = f"""
         SELECT tia.isn_internacao, {MARCADOR_MOMENTO_RELATORIO} AS data_hora
         FROM t_internacao_alta tia
         WHERE tia.isn_internacao IN (SELECT isn_internacao FROM altas)
+          AND {RELATORIO_NAO_CANCELADO}
         GROUP BY tia.isn_internacao
 """
 CTE_RELATORIO_VAZIA = """
@@ -374,5 +382,6 @@ SQL_RELATORIO_DAS_INTERNACOES = f"""
     SELECT tia.isn_internacao, {MARCADOR_MOMENTO_RELATORIO} AS data_hora
     FROM t_internacao_alta tia
     WHERE tia.isn_internacao = ANY(%(internacoes)s)
+      AND {RELATORIO_NAO_CANCELADO}
     GROUP BY tia.isn_internacao
 """
